@@ -1,0 +1,6 @@
+Flask
+Flask-Cors
+flask[async]
+python-dotenv
+pipecat-ai[openai]
+pipecat-ai[deepseek]

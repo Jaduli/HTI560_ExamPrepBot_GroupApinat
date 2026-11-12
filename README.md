@@ -1,1 +1,54 @@
-# HTI560_ExamPrepBot_GroupApinat
+# Exam Prep Bot prototype
+
+React + Vite + Flask + Pipecat
+
+## Requirements
+
+- Python 3.10-3.12 for Pipecat
+- Node.js 18+
+- An API key and provider
+
+## Run locally
+
+Open Powershell and add a valid Git ssh key. Clone the repository: `git clone git@github.com:Jaduli/HTI560_ExamPrepBot_GroupApinat.git`
+
+Navigate inside the project folder: `cd HTI560_ExamPrepBot_GroupApinat`
+
+In the project root, create the Python environment and configure variables:
+
+```powershell
+py -m venv .venv
+.\.venv\Scripts\Activate.ps1
+Copy-Item .env.example .env
+py -3.12 -m pip install -r backend\requirements.txt
+```
+
+Add your key to `.env`, then start Flask:
+
+```powershell
+py -3.12 backend\app.py
+```
+
+In a second terminal, start the React app:
+
+```
+npm install
+npm run dev
+```
+
+Open link through terminal (normally `http://localhost:5173`).
+Vite proxies `/api` requests to Flask at `http://127.0.0.1:5000`.
+
+## Backend chat function
+
+`POST /api/chat`
+```json
+{ "message": "Hello" }
+```
+
+Expected response:
+```json
+{ "reply": "Hello! How can I help?" }
+```
+
+Optional backend health endpoint: `GET /api/health`.
