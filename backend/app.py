@@ -13,7 +13,7 @@ from pipecat.services.groq.llm import GroqLLMService
 
 load_dotenv()
 
-API_PROVIDER = os.getenv("API_PROVIDER")
+API_PROVIDER = os.getenv("API_PROVIDER", "").lower()
 API_KEY = os.getenv("API_KEY")
 AI_MODEL = os.getenv("AI_MODEL")
 
@@ -29,7 +29,7 @@ RESPONSE_TIMEOUT_SECONDS = 60
 
 @app.get("/api/health")
 def health():
-    valid_provider = API_PROVIDER in ["Deepseek", "OpenAI"]
+    valid_provider = API_PROVIDER in ["groq", "deepseek", "openai"]
 
     if not valid_provider:
         logger.error("Unrecognized API provider.")
@@ -40,7 +40,7 @@ async def generate_reply(message):
     llm = None
 
     match API_PROVIDER:
-        case "OpenAI":            
+        case "openai":            
             llm = OpenAILLMService(
                 api_key=os.environ["API_KEY"],
                 settings=OpenAILLMService.Settings(
@@ -48,7 +48,7 @@ async def generate_reply(message):
                     system_instruction=SYSTEM_PROMPT,
                 ),
             )
-        case "Deepseek":
+        case "deepseek":
             llm = DeepSeekLLMService(
                 api_key=os.environ["API_KEY"],
                 settings=DeepSeekLLMService.Settings(
@@ -56,7 +56,7 @@ async def generate_reply(message):
                     system_instruction=SYSTEM_PROMPT,
                 ),
             )
-        case "Groq":
+        case "groq":
             llm = GroqLLMService(
                 api_key=os.environ["API_KEY"],
                 settings=GroqLLMService.Settings(
