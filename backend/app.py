@@ -21,7 +21,7 @@ logging.basicConfig(level=logging.INFO)
 logger = logging.getLogger(__name__)
 
 app = Flask(__name__)
-CORS(app, resources={r"/api/*": {"origins": os.getenv("FRONTEND_ORIGIN", "http://localhost:5173")}})
+CORS(app)
 
 SYSTEM_PROMPT = "You are a helpful, concise assistant. Respond in plain text with a maximum on 30 words."
 MAX_MESSAGE_LENGTH = 4000
