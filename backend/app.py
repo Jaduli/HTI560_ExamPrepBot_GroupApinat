@@ -42,12 +42,16 @@ async def chat():
     pdf_text = None
     user_message = request.form.get("message", "").strip()
 
-    pdf_file = request.files.get("pdf")
+    pdf_file = request.files.get("pdf_file")
     if pdf_file and pdf_file.filename:
         try:
+            # Extract new file text
             pdf_text = extract_pdf_text(pdf_file)
         except ValueError as error:
             return jsonify({"error": str(error)}), 400
+    else:
+        # Get existing file as context
+        pdf_text = request.form.get("pdf_text", "")
 
     if not user_message and not pdf_text:
         return jsonify({"error": "Content must not be empty."}), 400
@@ -62,7 +66,7 @@ async def chat():
             error_message, status = error
             return jsonify({"error": error_message}), status
 
-        return jsonify({"reply": result}), 200
+        return jsonify({"reply": result, "extracted_pdf_text": pdf_text}), 200
 
     except Exception:
         logger.exception("Failed to generate reply")

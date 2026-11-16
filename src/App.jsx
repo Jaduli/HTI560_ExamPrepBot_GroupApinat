@@ -8,15 +8,16 @@ function App() {
   const [message, setMessage] = useState("Hello human! What's on your mind today?");
   const [sending, setSending] = useState(false);
   const [pdfFile, setPdfFile] = useState(null);
+  const [pdfText, setPdfText] = useState(null);
   const inputRef = useRef(null);
   const pdfInputRef = useRef(null);
 
   async function sendMessage(event) {
     event.preventDefault();
-    const user_input = input.trim();
+    const userInput = input.trim();
     const attachedPdf = pdfFile;
 
-    if ((!user_input && !attachedPdf) || sending) {
+    if ((!userInput && !attachedPdf) || sending) {
       return;
     }
 
@@ -26,9 +27,13 @@ function App() {
 
     try {
       const formData = new FormData();
-      formData.append("message", user_input);
+      formData.append("message", userInput);
       if (attachedPdf) {
-        formData.append("pdf", attachedPdf);
+        formData.append("pdf_file", attachedPdf);
+      }
+      else if (pdfText) {
+        // Add existing pdf as context
+        formData.append("pdf_text", pdfText);
       }
 
       const response = await fetch(`${API_URL}/api/chat`, {
@@ -49,6 +54,11 @@ function App() {
       if (attachedPdf) {
         setPdfFile(null);
         pdfInputRef.current.value = "";
+
+        if (data.extracted_pdf_text) {
+          // Update pdf with extracted content
+          setPdfText(data.extracted_pdf_text)
+        }
       }
     } catch (err) {
       setMessage(err.message || "Error! Something went wrong. Check that the backend is running.");
