@@ -46,8 +46,11 @@ Accepts `multipart/form-data` with `message`, `message_history` (a JSON array), 
 
 Expected response:
 ```json
-{ "reply": "response/multiple choice json" }
+{ "reply": "response/multiple choice json",
+  "extracted_pdf_text": "pdf text" }
 ```
+
+`extracted_pdf_text` can be used to keep PDF content in cache, removing the need to parse the PDF every time.
 
 Multiple choice question JSON format:
 ```json
