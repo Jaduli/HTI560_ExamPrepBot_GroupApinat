@@ -7,6 +7,7 @@ from flask import Flask, jsonify, request
 from flask_cors import CORS
 
 from services.ai_service import generate_reply
+from utils.file_handling import extract_pdf_text
 
 from utils.json import (
   get_str, 
@@ -26,8 +27,6 @@ logger = logging.getLogger(__name__)
 app = Flask(__name__)
 CORS(app)
 
-MAX_MESSAGE_LENGTH = 4000
-
 @app.get("/api/health")
 def health():
     valid_provider = API_PROVIDER in ["groq", "deepseek", "openai"]
@@ -40,21 +39,24 @@ def health():
 
 @app.post("/api/chat")
 async def chat():
-    data = request.get_json(silent=True)
+    pdf_text = None
+    user_message = request.form.get("message", "").strip()
 
-    if not isinstance(data, dict):
-        return jsonify({"error": "JSON request body missing."}), 400
+    pdf_file = request.files.get("pdf")
+    if pdf_file and pdf_file.filename:
+        try:
+            pdf_text = extract_pdf_text(pdf_file)
+        except ValueError as error:
+            return jsonify({"error": str(error)}), 400
 
-    message = get_str(data, "message")
+    if not user_message and not pdf_text:
+        return jsonify({"error": "Content must not be empty."}), 400
 
-    if not message:
-        return jsonify({"error": "Message must not be empty."}), 400
-
-    if len(message) > MAX_MESSAGE_LENGTH:
-        return jsonify({"error": "Message too long."}), 400
+    if not user_message:
+        user_message = "Summarize the attached PDF."
 
     try:
-        result, error = await generate_reply(message)
+        result, error = await generate_reply(user_message, pdf_text)
 
         if error:
             error_message, status = error

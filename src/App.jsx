@@ -7,13 +7,16 @@ function App() {
   const [input, setInput] = useState("");
   const [message, setMessage] = useState("Hello human! What's on your mind today?");
   const [sending, setSending] = useState(false);
+  const [pdfFile, setPdfFile] = useState(null);
   const inputRef = useRef(null);
+  const pdfInputRef = useRef(null);
 
   async function sendMessage(event) {
     event.preventDefault();
     const user_input = input.trim();
+    const attachedPdf = pdfFile;
 
-    if (!user_input || sending) {
+    if ((!user_input && !attachedPdf) || sending) {
       return;
     }
 
@@ -22,10 +25,15 @@ function App() {
     setSending(true);
 
     try {
+      const formData = new FormData();
+      formData.append("message", user_input);
+      if (attachedPdf) {
+        formData.append("pdf", attachedPdf);
+      }
+
       const response = await fetch(`${API_URL}/api/chat`, {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ message: user_input }),
+        body: formData,
       });
 
       const data = await response.json();
@@ -38,6 +46,10 @@ function App() {
       }
 
       setMessage(data.reply);
+      if (attachedPdf) {
+        setPdfFile(null);
+        pdfInputRef.current.value = "";
+      }
     } catch (err) {
       setMessage(err.message || "Error! Something went wrong. Check that the backend is running.");
     } finally {
@@ -69,7 +81,19 @@ function App() {
               disabled={sending}
               aria-label="Message"
             />
-            <button type="submit" disabled={sending || !input.trim()} aria-label="Send message">
+            <input
+              ref={pdfInputRef}
+              type="file"
+              accept="application/pdf,.pdf"
+              onChange={(event) => setPdfFile(event.target.files?.[0] || null)}
+              disabled={sending}
+              aria-label="Attach PDF"
+            />
+            <button
+              type="submit"
+              disabled={sending || (!input.trim() && !pdfFile)}
+              aria-label="Send message"
+            >
               {sending ? <span>...</span> : <span>Send</span>}
             </button>
           </form>

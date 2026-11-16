@@ -42,13 +42,11 @@ Vite proxies `/api` requests to Flask at `http://127.0.0.1:5000`.
 ## Backend chat function
 
 `POST /api/chat`
-```json
-{ "message": "Hello" }
-```
+Accepts `multipart/form-data` with a `message` field and an optional `pdf` file (up to 10 MB). PDF text is extracted and sent as context. Encrypted or scanned PDFs without extractable text are not supported.
 
 Expected response:
 ```json
-{ "reply": "Hello! How can I help?" }
+{ "reply": "response" }
 ```
 
 Optional backend health endpoint: `GET /api/health`.
