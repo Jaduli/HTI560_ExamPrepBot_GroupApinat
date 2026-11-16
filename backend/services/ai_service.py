@@ -1,4 +1,5 @@
 import os
+import json
 
 from pipecat.processors.aggregators.llm_context import LLMContext
 from pipecat.services.openai.llm import OpenAILLMService
@@ -13,18 +14,39 @@ SYSTEM_PROMPT = "You are a helpful, concise assistant. Respond in plain text wit
 MAX_RETURN_TOKENS = 1200
 MAX_CONTENT_LENGTH = 40000
 
-async def generate_reply(content, pdf_text=None):
-    if pdf_text:
-        content = f"{content}\n\nPDF context:\n{pdf_text}"
+def validate_message_history(message_history):
+    validated_history = []
+    expected_role = "user"
+    for item in message_history:
+        if (not isinstance(item, dict)
+            or item.get("role") not in ("user", "assistant")
+            or not isinstance(item.get("content"), str)
+            or item["role"] != expected_role
+            or not item["content"].strip()
+        ):
+            continue # Skip invalid items
 
-    if len(content) > MAX_CONTENT_LENGTH:
+        validated_history.append({"role": item["role"], "content": item["content"]})
+        expected_role = "assistant" if expected_role == "user" else "user"
+
+    return validated_history
+
+async def generate_reply(content, message_history=None, pdf_text=None):
+    messages = []
+
+    if pdf_text:
+        messages.append({
+            "role": "user",
+            "content": f"Reference PDF context (use as material):\n{pdf_text}",
+        })
+
+    messages.extend(validate_message_history(list(message_history or [])))
+    messages.append({"role": "user", "content": content})
+
+    if sum(len(message["content"]) for message in messages) > MAX_CONTENT_LENGTH:
         return None, ("Error: Content too long.", 400)
 
-    context = LLMContext(
-        messages=[
-            {"role": "user", "content": content}
-        ]
-    )
+    context = LLMContext(messages=messages)
 
     llm = None
 
@@ -59,12 +81,13 @@ async def generate_reply(content, pdf_text=None):
     if not API_KEY:
         return None, ("Error: API_KEY is missing.", 500)
 
-    # Debug
-    print("{--Sent context--}\n" + content + "\n\n")
-
     result = await llm.run_inference(context, max_tokens=MAX_RETURN_TOKENS)
 
     if not result:
         return None, ("Error: The AI returned an empty response.", 500)
+
+    # Debug
+    print("System instruction:\n", SYSTEM_PROMPT)
+    print(json.dumps(context.messages, ensure_ascii=False, indent=2))
 
     return result, None

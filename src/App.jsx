@@ -6,6 +6,7 @@ const API_URL = import.meta.env.VITE_API_URL || "http://127.0.0.1:5000";
 function App() {
   const [input, setInput] = useState("");
   const [message, setMessage] = useState("Hello human! What's on your mind today?");
+  const [messageHistory, setMessageHistory] = useState([]);
   const [sending, setSending] = useState(false);
   const [pdfFile, setPdfFile] = useState(null);
   const [pdfText, setPdfText] = useState(null);
@@ -15,6 +16,7 @@ function App() {
   async function sendMessage(event) {
     event.preventDefault();
     const userInput = input.trim();
+    const submittedMessage = userInput || "Summarize the attached PDF.";
     const attachedPdf = pdfFile;
 
     if ((!userInput && !attachedPdf) || sending) {
@@ -27,7 +29,7 @@ function App() {
 
     try {
       const formData = new FormData();
-      formData.append("message", userInput);
+      formData.append("message", submittedMessage);
       if (attachedPdf) {
         formData.append("pdf_file", attachedPdf);
       }
@@ -35,6 +37,8 @@ function App() {
         // Add existing pdf as context
         formData.append("pdf_text", pdfText);
       }
+      // Use 20 latest messages in history
+      formData.append("message_history", JSON.stringify(messageHistory.slice(-20)));
 
       const response = await fetch(`${API_URL}/api/chat`, {
         method: "POST",
@@ -50,7 +54,12 @@ function App() {
         throw new Error("The backend returned an empty reply.");
       }
 
-      setMessage(data.reply);
+      setMessage("");
+      setMessageHistory((previous) => [
+        ...previous,
+        { role: "user", content: submittedMessage },
+        { role: "assistant", content: data.reply },
+      ]);
       if (attachedPdf) {
         setPdfFile(null);
         pdfInputRef.current.value = "";
@@ -108,8 +117,20 @@ function App() {
             </button>
           </form>
 
-        <h1>Reply</h1>
-        <div className="message-text">{message}</div>
+        <h1>Conversation</h1>
+        <div className="message-text" aria-live="polite">
+          {messageHistory.length === 0 && message && (
+            <p><strong>Assistant:</strong> {message}</p>
+          )}
+          {messageHistory.map((item, index) => (
+            <p key={`${item.role}-${index}`}>
+              <strong>{item.role === "user" ? "You" : "Assistant"}:</strong> {item.content}
+            </p>
+          ))}
+          {messageHistory.length > 0 && message && (
+            <p role={sending ? "status" : "alert"}>{message}</p>
+          )}
+        </div>
       </section>
     </>
   )

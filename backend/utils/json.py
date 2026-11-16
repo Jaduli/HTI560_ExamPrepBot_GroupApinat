@@ -1,26 +1,22 @@
 import json
 
-def get_str(data, key):
-    original = data.get(key)
-
+def get_str(original):
     if not original or not isinstance(original, str):
         return ""
 
     return original.strip()
 
 """
-Gets key element from JSON data and strips each string in the element.
-Returns new list with each element stripped.
+Returns list with each element stripped.
 Does not handle strings in lists within the list.
 """
-def get_list(data, key):
-    original = data.get(key)
+def get_list(original):
     stripped = []
 
     if not original or not isinstance(original, list):
         return []
 
-    for item in key:
+    for item in original:
         if isinstance(item, str):
             stripped.append(item.strip())
         else:
@@ -28,17 +24,13 @@ def get_list(data, key):
 
     return stripped
 
-def get_int(data, key, default):
-    original = data.get(key)
-
+def get_int(original, default):
     if not original or not isinstance(original, int):
         return default
     
     return original
 
-def get_bool(data, key, default):
-    original = data.get(key)
-
+def get_bool(original, default):
     if not original or not isinstance(original, bool):
         return default
     
@@ -61,9 +53,9 @@ def get_content_json(response_content):
     try:
         response_json = json.loads(content)
     except json.JSONDecodeError:
-        return None, "AI returned invalid JSON."
+        raise ValueError("AI returned invalid JSON.")
 
     if not isinstance(response_json, dict):
-        return None, "AI returned an invalid JSON payload."
+        raise ValueError("AI returned an invalid JSON payload.")
 
-    return response_json, None
+    return response_json
