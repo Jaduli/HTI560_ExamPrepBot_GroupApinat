@@ -10,28 +10,41 @@ function App() {
   const [sending, setSending] = useState(false);
   const [pdfFile, setPdfFile] = useState(null);
   const [pdfText, setPdfText] = useState(null);
+  const [quiz, setQuiz] = useState(null);
   const inputRef = useRef(null);
   const pdfInputRef = useRef(null);
 
-  async function sendMessage(event) {
+  async function sendMessage(event, userAction = "") {
     event.preventDefault();
     const userInput = input.trim();
-    const submittedMessage = userInput || "Summarize the attached PDF.";
-    const attachedPdf = pdfFile;
 
-    if ((!userInput && !attachedPdf) || sending) {
+    const requestHasPdf = Boolean(pdfFile || pdfText);
+
+    if (sending) {
+      return;
+    }
+    if (userAction === "generate_multiple_choice" && !requestHasPdf) {
+      return;
+    }
+    if (!userInput && !requestHasPdf) {
       return;
     }
 
-    setInput("");
+    const submittedMessage = userAction === "generate_multiple_choice"
+      ? userInput || "Generate a multiple-choice question based only on the PDF."
+      : userAction === "check_multiple_choice"
+        ? userInput
+        : userInput || "Summarize the attached PDF.";
+
     setMessage("Answering, please wait...");
     setSending(true);
 
     try {
       const formData = new FormData();
       formData.append("message", submittedMessage);
-      if (attachedPdf) {
-        formData.append("pdf_file", attachedPdf);
+      formData.append("user_action", userAction);
+      if (pdfFile) {
+        formData.append("pdf_file", pdfFile);
       }
       else if (pdfText) {
         // Add existing pdf as context
@@ -50,17 +63,45 @@ function App() {
       if (!response.ok) {
         throw new Error(data.error || `Request failed (${response.status})`);
       }
-      if (typeof data.reply !== "string" || !data.reply.trim()) {
-        throw new Error("The backend returned an empty reply.");
+      setInput("");
+      
+      if (userAction === "generate_multiple_choice") {
+        if (!data.reply?.question || !data.reply?.options) {
+          throw new Error("The backend returned an invalid question.");
+        }
+
+        const optionsText = Object.entries(data.reply.options)
+          .map(([label, option]) => `${label}) ${option}`)
+          .join("\n");
+        setMessageHistory((previous) => [
+          ...previous,
+          { role: "user", content: submittedMessage },
+          {
+            role: "assistant",
+            content: `${data.reply.question}\n${optionsText}`,
+            kind: "multiple_choice_question",
+            question: data.reply.question,
+            options: data.reply.options,
+          },
+        ]);
+        setQuiz(data.reply);
+        setMessage("");
+      }
+      else {
+        if (typeof data.reply !== "string" || !data.reply.trim()) {
+          throw new Error("The backend returned an empty reply.");
+        }
+
+        setMessageHistory((previous) => [
+          ...previous,
+          { role: "user", content: submittedMessage },
+          { role: "assistant", content: data.reply },
+        ]);
+        setQuiz(null);
+        setMessage("");
       }
 
-      setMessage("");
-      setMessageHistory((previous) => [
-        ...previous,
-        { role: "user", content: submittedMessage },
-        { role: "assistant", content: data.reply },
-      ]);
-      if (attachedPdf) {
+      if (pdfFile) {
         setPdfFile(null);
         pdfInputRef.current.value = "";
 
@@ -115,6 +156,13 @@ function App() {
             >
               {sending ? <span>...</span> : <span>Send</span>}
             </button>
+            <button
+              type="button"
+              onClick={(event) => sendMessage(event, "generate_multiple_choice")}
+              disabled={sending || (!pdfFile && !pdfText)}
+            >
+              Generate question
+            </button>
           </form>
 
         <h1>Conversation</h1>
@@ -123,9 +171,21 @@ function App() {
             <p><strong>Assistant:</strong> {message}</p>
           )}
           {messageHistory.map((item, index) => (
-            <p key={`${item.role}-${index}`}>
-              <strong>{item.role === "user" ? "You" : "Assistant"}:</strong> {item.content}
-            </p>
+            item.kind === "multiple_choice_question" ? (
+              <div key={`${item.role}-${index}`}>
+                <strong>Assistant:</strong>
+                <p>{item.question}</p>
+                <ul>
+                  {Object.entries(item.options).map(([label, option]) => (
+                    <li key={label}><strong>{label}:</strong> {option}</li>
+                  ))}
+                </ul>
+              </div>
+            ) : (
+              <p key={`${item.role}-${index}`}>
+                <strong>{item.role === "user" ? "You" : "Assistant"}:</strong> {item.content}
+              </p>
+            )
           ))}
           {messageHistory.length > 0 && message && (
             <p role={sending ? "status" : "alert"}>{message}</p>

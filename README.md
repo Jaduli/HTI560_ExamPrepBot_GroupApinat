@@ -42,7 +42,7 @@ Vite proxies `/api` requests to Flask at `http://127.0.0.1:5000`.
 ## Backend chat function
 
 `POST /api/chat`
-Accepts `multipart/form-data` with a `message` field and an optional `pdf` file (up to 10 MB). PDF text is extracted and sent as context. Encrypted or scanned PDFs without extractable text are not supported.
+Accepts `multipart/form-data` with `message`, `message_history` (a JSON array), and optionally `pdf_file` (up to 10 MB) and `user_action`. PDF text is extracted and sent as context. Encrypted or scanned PDFs without extractable text are not supported. `user_action=generate_multiple_choice` is used to generate a multiple-choice question based on the PDF. The question includes four options and one correct answer.
 
 Expected response:
 ```json

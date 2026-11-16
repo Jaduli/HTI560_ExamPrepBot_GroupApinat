@@ -10,7 +10,7 @@ from flask_cors import CORS
 from services.ai_service import generate_reply
 from utils.file_handling import extract_pdf_text
 
-from utils.json import (
+from utils.get import (
   get_str, 
   get_list, 
   get_int, 
@@ -29,7 +29,7 @@ app = Flask(__name__)
 CORS(app)
 
 MAX_HISTORY_MESSAGES = 20
-MAX_HISTORY_LENGTH = 20000
+USER_ACTIONS = ["generate_multiple_choice"]
 
 
 @app.get("/api/health")
@@ -46,11 +46,18 @@ def health():
 async def chat():
     pdf_text = None
     user_message = get_str(request.form.get("message", ""))
+    user_action = get_str(request.form.get("user_action", ""))
+
+    if user_action and user_action not in USER_ACTIONS:
+        return jsonify({"error": "Unsupported user action."}), 400
 
     try:
-        message_history = get_list(json.loads(request.form.get("message_history")))
+        message_history = json.loads(request.form.get("message_history", "[]"))
     except json.JSONDecodeError:
         return jsonify({"error": "Message history must be valid JSON."}), 400
+
+    if not isinstance(message_history, list):
+        return jsonify({"error": "Message history must be a JSON array."}), 400
 
     if len(message_history) > MAX_HISTORY_MESSAGES:
         return jsonify({"error": "Message history must contain at most 20 messages."}), 400
@@ -64,7 +71,7 @@ async def chat():
             return jsonify({"error": str(error)}), 400
     else:
         # Get existing file as context
-        pdf_text = request.form.get("pdf_text", "").strip()
+        pdf_text = get_str(request.form.get("pdf_text", ""))
 
     if not user_message and not pdf_text:
         return jsonify({"error": "Content must not be empty."}), 400
@@ -73,7 +80,8 @@ async def chat():
         user_message = "Summarize the attached PDF."
 
     try:
-        result, error = await generate_reply(user_message, message_history, pdf_text)
+        result, error = await generate_reply(user_message, message_history,
+                                             pdf_text, user_action)
 
         if error:
             error_message, status = error
