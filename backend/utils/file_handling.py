@@ -3,10 +3,21 @@ from io import BytesIO
 from pypdf import PdfReader
 from pypdf.errors import PdfReadError
 
+"""
+File handling functions.
+Raises ValueError in case of invalid data.
+
+- extract_pdf_text: extracts available text out of a PDF file.
+"""
+
 MAX_PDF_SIZE = 10 * 1024 * 1024
 
-
+"""
+Reads PDF file and extracts available text. Does not handle images, encrypted files,
+or files exceeding set maximum size.
+"""
 def extract_pdf_text(file):
+    # Read first limit+1 characters
     content = file.read(MAX_PDF_SIZE + 1)
 
     if not content:
@@ -17,7 +28,7 @@ def extract_pdf_text(file):
         raise ValueError("Uploaded file is not a valid PDF.")
 
     try:
-        reader = PdfReader(BytesIO(content), strict=False)
+        reader = PdfReader(BytesIO(content), strict=False) # Allow formatting issues
         if reader.is_encrypted:
             raise ValueError("Encrypted PDF files are not supported.")
         text = "\n".join(page.extract_text() or "" for page in reader.pages).strip()

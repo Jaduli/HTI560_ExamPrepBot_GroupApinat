@@ -14,8 +14,7 @@ from utils.get import (
   get_str, 
   get_list, 
   get_int, 
-  get_bool, 
-  get_content_json
+  get_bool
 )
 
 load_dotenv()
@@ -28,13 +27,11 @@ logger = logging.getLogger(__name__)
 app = Flask(__name__)
 CORS(app)
 
-MAX_HISTORY_MESSAGES = 20
-USER_ACTIONS = ["generate_multiple_choice"]
-
+API_PROVIDERS = ["groq", "deepseek", "openai"]
 
 @app.get("/api/health")
 def health():
-    valid_provider = API_PROVIDER in ["groq", "deepseek", "openai"]
+    valid_provider = API_PROVIDER in API_PROVIDERS
 
     if not valid_provider:
         logger.error("Unrecognized API provider.")
@@ -42,42 +39,54 @@ def health():
     return jsonify({"ok": True, "configured": bool(os.getenv("API_KEY") and valid_provider)}), 200
 
 
+"""
+/chat
+
+Handles chat requests by processing user messages, message history,
+and uploaded PDF files. Validates the input, generates an AI response,
+and returns the reply along with any extracted PDF text.
+
+User actions can be used to generate a certain type of response, e.g.
+a multiple choice question.
+
+Returns 400 if user data is invalid,
+413 (Content Too Large) in case context exceeds limit,
+500 in case of invalid configuration,
+502 in case of invalid response from API
+"""
 @app.post("/api/chat")
 async def chat():
-    pdf_text = None
-    user_message = get_str(request.form.get("message", ""))
-    user_action = get_str(request.form.get("user_action", ""))
+    data = request.form.to_dict()
 
-    if user_action and user_action not in USER_ACTIONS:
-        return jsonify({"error": "Unsupported user action."}), 400
+    if not data or not isinstance(data, dict):
+        return jsonify({"error": "Missing or invalid request body."}), 400
 
+    # Get and validate user data
     try:
-        message_history = json.loads(request.form.get("message_history", "[]"))
+        user_message = get_str(data, "message")
+        user_action = get_str(data, "user_action")
+        message_history = json.loads(get_str(data, "message_history"))
     except json.JSONDecodeError:
         return jsonify({"error": "Message history must be valid JSON."}), 400
+    except TypeError as error:
+        return jsonify({"error": str(error)}), 400
 
-    if not isinstance(message_history, list):
-        return jsonify({"error": "Message history must be a JSON array."}), 400
+    if not user_message:
+        return jsonify({"error": "User message must not be empty."}), 400
 
-    if len(message_history) > MAX_HISTORY_MESSAGES:
-        return jsonify({"error": "Message history must contain at most 20 messages."}), 400
-
+    # User PDF can be used as context
     pdf_file = request.files.get("pdf_file")
+    pdf_text = None
+
     if pdf_file and pdf_file.filename:
+        # New file, extract text
         try:
-            # Extract new file text
             pdf_text = extract_pdf_text(pdf_file)
         except ValueError as error:
             return jsonify({"error": str(error)}), 400
     else:
-        # Get existing file as context
-        pdf_text = get_str(request.form.get("pdf_text", ""))
-
-    if not user_message and not pdf_text:
-        return jsonify({"error": "Content must not be empty."}), 400
-
-    if not user_message:
-        user_message = "Summarize the attached PDF."
+        # Existing file, use as context
+        pdf_text = get_str(data, "pdf_text")
 
     try:
         result, error = await generate_reply(user_message, message_history,
@@ -88,7 +97,6 @@ async def chat():
             return jsonify({"error": error_message}), status
 
         return jsonify({"reply": result, "extracted_pdf_text": pdf_text}), 200
-
     except Exception:
         logger.exception("Failed to generate reply")
         return jsonify({"error": "Failed to generate response."}), 500

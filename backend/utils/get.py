@@ -1,22 +1,41 @@
 import json
 
-def get_str(original):
-    if not original or not isinstance(original, str):
-        return ""
+"""
+utils/get.py
+Get utility functions for extracting and validating data from JSON.
+Raises TypeError in case of invalid value types.
 
-    return original.strip()
+- get_str: get & strip string.
+- get_list: get list & strip every string item.
+- get_int: get integer.
+- get_bool: get boolean.
+- get_content_json: transform string to JSON dict.
+"""
+
+def get_str(data: dict, key: str) -> str:
+    value = data.get(key, "")
+
+    if not isinstance(value, str):
+        raise TypeError(
+            f"Invalid data type: {type(value).__name__}, Expected type for {key}: str."
+            )
+
+    return value.strip()
 
 """
 Returns list with each element stripped.
 Does not handle strings in lists within the list.
 """
-def get_list(original):
+def get_list(data: dict, key: str) -> list:
+    value = data.get(key, [])
     stripped = []
 
-    if not original or not isinstance(original, list):
-        return []
+    if not isinstance(value, list):
+        raise TypeError(
+            f"Invalid data type: {type(value).__name__}, Expected type for {key}: list."
+            )
 
-    for item in original:
+    for item in value:
         if isinstance(item, str):
             stripped.append(item.strip())
         else:
@@ -24,23 +43,31 @@ def get_list(original):
 
     return stripped
 
-def get_int(original, default):
-    if not original or not isinstance(original, int):
-        return default
-    
-    return original
+def get_int(data: dict, key: str) -> int:
+    value = data.get(key)
 
-def get_bool(original, default):
-    if not original or not isinstance(original, bool):
-        return default
+    if not isinstance(value, int):
+        raise TypeError(
+            f"Invalid data type: {type(value).__name__}, Expected type for {key}: int."
+            )
     
-    return original
+    return value
+
+def get_bool(data: dict, key: str) -> bool:
+    value = data.get(key)
+
+    if not isinstance(value, bool):
+        raise TypeError(
+            f"Invalid data type: {type(value).__name__}, Expected type for {key}: bool."
+            )
+    
+    return value
 
 """
 Transform content to a usable JSON object.
 Returns object or error in case of invalid JSON.
 """
-def get_content_json(response_content):
+def get_content_json(response_content: str) -> dict:
     content = response_content.strip()
 
     # Extract JSON object, removing headers and other irrelevant text

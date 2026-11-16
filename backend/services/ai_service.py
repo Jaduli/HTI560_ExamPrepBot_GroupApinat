@@ -17,17 +17,40 @@ API_PROVIDER = os.getenv("API_PROVIDER", "").lower()
 API_KEY = os.getenv("API_KEY")
 AI_MODEL = os.getenv("AI_MODEL")
 
+
 MAX_RETURN_TOKENS = 1000
 MAX_CONTENT_LENGTH = 40000
+MAX_HISTORY_MESSAGES = 20
+USER_ACTIONS = ["generate_multiple_choice"]
+
 
 async def generate_reply(
     content, message_history=None, pdf_text=None, user_action=None
 ):
+    """
+    Calls AI API using Pipecat.
+    Uses content (user message), message history, PDF file text, and
+    possible user action in generating response.
+    """
     messages = []
     system_prompt = DEFAULT_SYSTEM_PROMPT
 
+    if not API_KEY:
+        return None, ("Error: API_KEY is missing.", 500)
+
+    # Validify user action is available
+    if user_action and user_action not in USER_ACTIONS:
+        return None, (f"Error: Unsupported user action: {user_action}.", 400)
+    
+    # Get system prompt for action
     if user_action:
         system_prompt = get_action_prompt(user_action)
+
+    # Ensure history length does not exceed limit
+    if message_history and len(message_history) > MAX_HISTORY_MESSAGES:
+        return None, (
+            f"Error: Message history must contain at most {MAX_HISTORY_MESSAGES} messages."
+            ), 400
 
     # Add PDF as context
     if pdf_text:
@@ -42,18 +65,20 @@ async def generate_reply(
     # Add new user message
     messages.append({"role": "user", "content": content})
 
+    # Ensure content length does not exceed limit (in characters)
     if sum(len(message["content"]) for message in messages) > MAX_CONTENT_LENGTH:
-        return None, ("Error: Content too long.", 400)
+        return None, ("Error: Content too long.", 413)
 
     context = LLMContext(messages=messages)
-    llm = None
 
-    # Debug
+    # Debug: print content sent to message generation
     print("{--SYSTEM--}\n", system_prompt, "\n\n{--MESSAGES--}\n")
     print(json.dumps(context.messages, ensure_ascii=False, indent=2))
 
+    llm = None
+    # Fetch Pipecat LLM service based on API provider
     match API_PROVIDER:
-        case "openai":            
+        case "openai":
             llm = OpenAILLMService(
                 api_key=os.environ["API_KEY"],
                 settings=OpenAILLMService.Settings(
@@ -79,29 +104,34 @@ async def generate_reply(
             )
 
     if not llm:
-        return None, ("Error: Invalid provider. Check .env for available providers.", 500)
-    if not API_KEY:
-        return None, ("Error: API_KEY is missing.", 500)
+        return None, ("Error: Invalid API provider. Check .env for available providers.", 500)
 
+    # Call AI with context
     result = await llm.run_inference(context, max_tokens=MAX_RETURN_TOKENS)
 
     if not result:
-        return None, ("Error: AI returned an empty response.", 500)
+        return None, ("Error: AI returned an empty response.", 502)
 
     if (user_action == "generate_multiple_choice"):
         result, error = validate_multiple_choice(result)
         if (error):
-            return None, (error, 500)
+            return None, (error, 502)
 
     return result, None
 
 
-def get_action_prompt(action):    
+def get_action_prompt(action: str) -> str:
+    """
+    Gets prompt for user action (see: backend/prompts/user_actions.py).
+    """
     if action == "generate_multiple_choice":
         return GENERATE_MULTIPLE_CHOICE_PROMPT
     return DEFAULT_SYSTEM_PROMPT
 
 def validate_message_history(message_history):
+    """
+    Validates message history JSON with user/assistant roles.
+    """
     validated_history = []
     expected_role = "user"
     for item in message_history:
@@ -119,6 +149,21 @@ def validate_message_history(message_history):
     return validated_history
 
 def validate_multiple_choice(response):
+    """
+    Validates multiple choice response from AI.
+
+    Expected JSON format:
+    {
+    "question": "Question text",
+    "options": {
+        "A": "First option",
+        "B": "Second option",
+        "C": "Third option",
+        "D": "Fourth option"
+    },
+    "correct_answer": "A"
+    }
+    """
     try:
         json_response = get_content_json(response)
     except ValueError:
