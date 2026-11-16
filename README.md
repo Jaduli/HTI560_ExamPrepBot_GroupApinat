@@ -49,4 +49,18 @@ Expected response:
 { "reply": "response/multiple choice json" }
 ```
 
+Multiple choice question JSON format:
+```json
+{
+  "question": "Question text",
+  "options": {
+    "A": "First option",
+    "B": "Second option",
+    "C": "Third option",
+    "D": "Fourth option"
+  },
+  "correct_answer": "A"
+}
+```
+
 Optional backend health endpoint: `GET /api/health`.
