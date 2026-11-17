@@ -1,0 +1,21 @@
+<h2>Practice Quiz</h2>
+<form hx-post="/submit-quiz" hx-target="#app-container" hx-swap="innerHTML">
+  {% for q in questions %}
+    <div style="margin-bottom: 20px">
+      <p><strong>{{ loop.index }}. {{ q.question }}</strong></p>
+
+      {% if q.type == 'mcq' %}
+        {% for option in q.options %}
+          <label>
+            <input type="radio" name="q_{{ q.id }}" value="{{ option }}" required />
+            {{ option }} </label
+          ><br />
+        {% endfor %}
+      {% elif q.type == 'true_false' %}
+        <label><input type="radio" name="q_{{ q.id }}" value="True" required /> True</label><br />
+        <label><input type="radio" name="q_{{ q.id }}" value="False" required /> False</label><br />
+      {% endif %}
+    </div>
+  {% endfor %}
+  <button type="submit">Submit for Grading</button>
+</form>

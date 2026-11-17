@@ -1,0 +1,46 @@
+{
+  "printWidth": 100,
+  "tabWidth": 2,
+  "useTabs": false,
+  "semi": true,
+  "singleQuote": true,
+  "trailingComma": "all",
+  "bracketSpacing": true,
+  "arrowParens": "always",
+  "objectWrap": "preserve",
+  "endOfLine": "lf",
+  "plugins": [
+    "prettier-plugin-jinja-template"
+  ],
+  "overrides": [
+    {
+      "files": [
+        "templates/**/*.html",
+        "*.jinja",
+        "*.jinja2",
+        "*.j2"
+      ],
+      "options": {
+        "parser": "jinja-template"
+      }
+    },
+    {
+      "files": [
+        "*.json"
+      ],
+      "options": {
+        "parser": "json-stringify"
+      }
+    },
+    {
+      "files": [
+        "*.jsonc",
+        ".vscode/*.json",
+        "tsconfig.json"
+      ],
+      "options": {
+        "parser": "jsonc"
+      }
+    }
+  ]
+}

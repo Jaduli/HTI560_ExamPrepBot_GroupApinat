@@ -1,61 +1,30 @@
 import json
 import logging
-import os
-from typing import Any
-from dotenv import load_dotenv
+from flask import Blueprint, jsonify, request
 
-from flask import Flask, jsonify, request
-from flask_cors import CORS
+from app.services.ai_service import generate_reply
+from app.utils.file_handling import extract_pdf_text
+from app.utils.get import get_str
 
-from services.ai_service import generate_reply
-from utils.file_handling import extract_pdf_text
-
-from utils.get import (
-  get_str, 
-  get_list, 
-  get_int, 
-  get_bool
-)
-
-load_dotenv()
-
-API_PROVIDER = os.getenv("API_PROVIDER", "").lower()
-
-logging.basicConfig(level=logging.INFO)
 logger = logging.getLogger(__name__)
-
-app = Flask(__name__)
-CORS(app)
-
-API_PROVIDERS = ["groq", "deepseek", "openai"]
-
-@app.get("/api/health")
-def health():
-    valid_provider = API_PROVIDER in API_PROVIDERS
-
-    if not valid_provider:
-        logger.error("Unrecognized API provider.")
-
-    return jsonify({"ok": True, "configured": bool(os.getenv("API_KEY") and valid_provider)}), 200
+chat_bp = Blueprint("chat", __name__)
 
 
-"""
-/chat
-
-Handles chat requests by processing user messages, message history,
-and uploaded PDF files. Validates the input, generates an AI response,
-and returns the reply along with any extracted PDF text.
-
-User actions can be used to generate a certain type of response, e.g.
-a multiple choice question.
-
-Returns 400 if user data is invalid,
-413 (Content Too Large) in case context exceeds limit,
-500 in case of invalid configuration,
-502 in case of invalid response from API
-"""
-@app.post("/api/chat")
+@chat_bp.post("/api/chat")
 async def chat():
+    """
+    Handles chat requests by processing user messages, message history,
+    and uploaded PDF files. Validates the input, generates an AI response,
+    and returns the reply along with any extracted PDF text.
+
+    User actions can be used to generate a certain type of response, e.g.
+    a multiple choice question.
+
+    Returns 400 if user data is invalid,
+    413 (Content Too Large) in case context exceeds limit,
+    500 in case of invalid configuration,
+    502 in case of invalid response from API
+    """
     data = request.form.to_dict()
 
     if not data or not isinstance(data, dict):
@@ -89,8 +58,9 @@ async def chat():
         pdf_text = get_str(data, "pdf_text")
 
     try:
-        result, error = await generate_reply(user_message, message_history,
-                                             pdf_text, user_action)
+        result, error = await generate_reply(
+            user_message, message_history, pdf_text, user_action
+        )
 
         if error:
             error_message, status = error
@@ -100,7 +70,3 @@ async def chat():
     except Exception:
         logger.exception("Failed to generate reply")
         return jsonify({"error": "Failed to generate response."}), 500
-
-
-if __name__ == "__main__":
-    app.run(host="127.0.0.1", port=5000, debug=True)
