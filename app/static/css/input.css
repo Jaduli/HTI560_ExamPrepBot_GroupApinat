@@ -1,0 +1,12 @@
+@import 'tailwindcss';
+
+/* You can write any custom CSS or @apply rules below */
+button {
+  cursor: pointer;
+}
+
+label:has(button.disabled),
+label:has(input.disabled) {
+  opacity: 0.5;
+  pointer-events: none;
+}

@@ -1,69 +1,84 @@
-# Exam Prep Bot prototype
+# Study Partner - AI Practice Assistant
 
-React + Vite + Flask + Pipecat
+A dynamic, web-based study tool that generates practice quizzes directly from your PDF notes using an AI language model. Built with a lightweight **Flask** backend, **HTMX** for smooth interactive UI, and **Tailwind CSS** for modern styling.
 
-## Requirements
+## Prerequisites
 
-- Python 3.10-3.12 for Pipecat
-- Node.js 18+
-- An API key and provider
+To run this app locally, you will need:
 
-## Run locally
+- **Python 3.10+** (for the Flask backend)
+- **Node.js and npm** (for compiling Tailwind CSS)
+- **An API Key** from Groq, DeepSeek, or OpenAI (to power the AI)
 
-Open Powershell and add a valid Git ssh key. Clone the repository: `git clone git@github.com:Jaduli/HTI560_ExamPrepBot_GroupApinat.git`
+## Environment Setup
 
-Navigate inside the project folder: `cd HTI560_ExamPrepBot_GroupApinat`
+### Install Python Dependencies
 
-In the project root, create the Python environment and configure variables:
+Open your terminal in the project folder and install the required Python packages:
 
-```powershell
-py -m venv .venv
-.\.venv\Scripts\Activate.ps1
-Copy-Item .env.example .env
-py -3.12 -m pip install -r backend\requirements.txt
+```bash
+pip install -r requirements.txt
 ```
 
-Add your key to `.env`, then start Flask:
+### Configure Your API Key
 
-```powershell
-py -3.12 backend\app.py
+Create a `.env` file in the root directory and add your AI provider settings. You can use the `.env.example` file as a guide. For example, if you are using Groq:
+
+```ini
+SECRET_KEY=your_secret_flask_key_here
+API_PROVIDER=groq
+API_KEY=gsk_your_groq_api_key_here
+AI_MODEL=llama3-70b-8192
 ```
 
-In a second terminal, start the React app:
+_(If you are using OpenAI, set `API_PROVIDER=openai` and use your OpenAI key)._
 
+## Running the App
+
+### Start the application
+
+In a terminal window, start the Python server:
+
+```bash
+python run.py
 ```
+
+Once it's running, open your web browser and go to:
+**http://localhost:5000**
+
+## Developing the Application
+
+When developing the application front-end, you will need to install Tailwind and keep it running in a separate terminal window.
+
+### Install Node Dependencies
+
+Install the tools needed to build the Tailwind CSS styles:
+
+```bash
 npm install
-npm run dev
 ```
 
-Open link through terminal (normally `http://localhost:5173`).
-Vite proxies `/api` requests to Flask at `http://127.0.0.1:5000`.
+### Terminal 1: Start the Tailwind CSS Watcher
 
-## Backend chat function
+This command watches your HTML files and automatically rebuilds the CSS whenever you make styling changes:
 
-`POST /api/chat`
-Accepts `multipart/form-data` with `message`, `message_history` (a JSON array), and optionally `pdf_file` (up to 10 MB) and `user_action`. PDF text is extracted and sent as context. Encrypted or scanned PDFs without extractable text are not supported. Images are currently not supported. `user_action=generate_multiple_choice` is used to generate a multiple-choice question based on the PDF. The question includes four options and one correct answer.
-
-Expected response:
-```json
-{ "reply": "response/multiple choice json",
-  "extracted_pdf_text": "pdf text" }
+```bash
+npm run tailwind-watch
 ```
 
-`extracted_pdf_text` can be used to keep PDF content in cache, removing the need to parse the PDF every time.
+_(Leave this running in the background)._
 
-Multiple choice question JSON format:
-```json
-{
-  "question": "Question text",
-  "options": {
-    "A": "First option",
-    "B": "Second option",
-    "C": "Third option",
-    "D": "Fourth option"
-  },
-  "correct_answer": "A"
-}
+### Terminal 2: Start the Flask Backend
+
+In a new terminal window, start the Python server:
+
+```bash
+python run.py
 ```
 
-Optional backend health endpoint: `GET /api/health`.
+## Project Structure
+
+- `app/routes/` - HTTP endpoints (`GET /` and `POST /api/chat`)
+- `app/services/` - AI client and PDF extraction logic
+- `app/templates/` - Jinja HTML templates (and HTMX partials)
+- `app/static/js/` - Client-side interactivity (PDF upload & chat state)
