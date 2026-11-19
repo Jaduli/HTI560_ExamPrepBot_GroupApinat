@@ -40,7 +40,7 @@ _(If you are using OpenAI, set `API_PROVIDER=openai` and use your OpenAI key)._
 In a terminal window, start the Python server:
 
 ```bash
-python run.py
+py -3.12 run.py
 ```
 
 Once it's running, open your web browser and go to:
