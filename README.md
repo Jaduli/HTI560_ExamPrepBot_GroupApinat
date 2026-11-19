@@ -6,7 +6,7 @@ A dynamic, web-based study tool that generates practice quizzes directly from yo
 
 To run this app locally, you will need:
 
-- **Python 3.10+** (for the Flask backend)
+- **Python 3.10-3.14** (for the Flask backend)
 - **Node.js and npm** (for compiling Tailwind CSS)
 - **An API Key** from Groq, DeepSeek, or OpenAI (to power the AI)
 
@@ -14,10 +14,10 @@ To run this app locally, you will need:
 
 ### Install Python Dependencies
 
-Open your terminal in the project folder and install the required Python packages:
+Open your terminal in the project folder and install the required Python packages (replace -3.12 with your Python version):
 
 ```bash
-pip install -r requirements.txt
+py -3.12 -m pip install -r requirements.txt
 ```
 
 ### Configure Your API Key
