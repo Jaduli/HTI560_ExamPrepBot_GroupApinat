@@ -1,6 +1,6 @@
 import json
 import logging
-from flask import Blueprint, jsonify, request
+from flask import Blueprint, jsonify, render_template, request
 
 from app.services.ai_service import generate_reply
 from app.utils.file_handling import extract_pdf_text
@@ -66,7 +66,20 @@ async def chat():
             error_message, status = error
             return jsonify({"error": error_message}), status
 
-        return jsonify({"reply": result, "extracted_pdf_text": pdf_text}), 200
+        response_payload = {
+            "reply": result, 
+            "extracted_pdf_text": pdf_text
+        }
+
+        # If the result is a dictionary (our parsed MCQ JSON), render the partial
+        if isinstance(result, dict) and user_action == "generate_multiple_choice":
+            response_payload["html"] = render_template(
+                "partials/question_multiple_choice.html", 
+                q=result
+            )
+
+        return jsonify(response_payload), 200
+
     except Exception:
         logger.exception("Failed to generate reply")
         return jsonify({"error": "Failed to generate response."}), 500

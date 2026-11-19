@@ -1,0 +1,283 @@
+<header class="mb-8">
+  <h2 class="text-2xl font-bold tracking-tight text-gray-900">What would you like to practice?</h2>
+  <p class="text-gray-600 mt-2 text-sm">Upload some study material to begin.</p>
+</header>
+
+<form data-setup-form class="flex flex-col gap-8">
+  <!-- Tabs -->
+  <div>
+    <!-- <div class="flex gap-6 border-b border-gray-200 mb-6">
+      <button
+        type="button"
+        class="pb-3 text-sm font-medium text-gray-500 hover:text-gray-900 transition-colors"
+      >
+        Enter a topic
+      </button>
+      <button
+        type="button"
+        class="pb-3 text-sm font-medium text-gray-500 hover:text-gray-900 transition-colors"
+      >
+        Paste notes
+      </button>
+      <button
+        type="button"
+        class="pb-3 text-sm font-semibold text-gray-900 border-b-2 border-gray-900"
+      >
+        Upload PDF
+      </button>
+    </div> -->
+
+    <!-- PDF Upload Area -->
+    <div
+      data-pdf-dropzone
+      class="relative border-2 border-dashed border-gray-300 rounded-xl p-8 bg-gray-50 hover:bg-gray-100 transition-colors group"
+    >
+      <!-- Full-area file input (z-10) -->
+      <input
+        type="file"
+        name="pdf_file"
+        accept="application/pdf,.pdf"
+        required
+        aria-label="Upload PDF study material"
+        data-pdf-input
+        class="absolute inset-0 z-10 w-full h-full opacity-0 cursor-pointer"
+      />
+
+      <!-- Default State (pointer-events-none prevents dragleave flicker over child elements) -->
+      <div
+        data-pdf-empty
+        class="flex flex-col items-center justify-center text-center pointer-events-none"
+      >
+        <div
+          class="w-12 h-12 bg-white rounded-full flex items-center justify-center shadow-sm text-gray-600 mb-3 group-hover:scale-105 transition-transform"
+        >
+          <svg class="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+            <path
+              stroke-linecap="round"
+              stroke-linejoin="round"
+              stroke-width="2"
+              d="M7 16a4 4 0 01-.88-7.903A5 5 0 1115.9 6L16 6a5 5 0 011 9.9M15 13l-3-3m0 0l-3 3m3-3v12"
+            ></path>
+          </svg>
+        </div>
+        <p class="text-sm font-semibold text-gray-900">Click to upload or drag and drop</p>
+        <p class="text-xs text-gray-500 mt-1">PDF files up to 10MB</p>
+      </div>
+
+      <!-- Selected File State (hidden until a valid PDF is chosen) -->
+      <div data-pdf-selected class="hidden items-center justify-between gap-4">
+        <div class="flex items-center gap-3 min-w-0 pointer-events-none">
+          <div
+            class="w-10 h-10 shrink-0 rounded-lg bg-gray-900 text-white flex items-center justify-center"
+          >
+            <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+              <path
+                stroke-linecap="round"
+                stroke-linejoin="round"
+                stroke-width="2"
+                d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z"
+              ></path>
+            </svg>
+          </div>
+          <div class="min-w-0">
+            <p data-pdf-filename class="text-sm font-semibold text-gray-900 truncate"></p>
+            <p data-pdf-filesize class="text-xs text-gray-500 mt-0.5"></p>
+          </div>
+        </div>
+
+        <!-- z-20 keeps action buttons clickable above the file input overlay -->
+        <div class="relative z-20 flex items-center gap-2 shrink-0">
+          <button
+            type="button"
+            data-pdf-change
+            class="text-xs font-medium text-gray-700 bg-white border border-gray-300 hover:bg-gray-50 px-3 py-1.5 rounded-lg transition-colors"
+          >
+            Replace
+          </button>
+          <button
+            type="button"
+            data-pdf-remove
+            aria-label="Remove selected PDF"
+            class="text-xs font-medium text-red-600 bg-white border border-gray-300 hover:bg-red-50 hover:border-red-200 px-3 py-1.5 rounded-lg transition-colors"
+          >
+            Remove
+          </button>
+        </div>
+      </div>
+    </div>
+
+    <!-- Validation Error Feedback -->
+    <p
+      data-pdf-error
+      role="alert"
+      aria-live="polite"
+      class="hidden text-xs font-medium text-red-600 mt-2"
+    ></p>
+  </div>
+
+  <!-- Question Format Section -->
+  <div>
+    <h3 class="text-sm font-semibold text-gray-900 mb-3">Question format</h3>
+    <div class="grid grid-cols-1 md:grid-cols-2 gap-3">
+      <label
+        class="border border-gray-200 rounded-xl p-4 flex gap-3 cursor-pointer hover:border-gray-900 has-[:checked]:border-gray-900 has-[:checked]:bg-gray-50 transition-all"
+      >
+        <input
+          type="radio"
+          name="format"
+          value="multiple_choice"
+          class="mt-1 text-gray-900 focus:ring-gray-900"
+          checked
+        />
+        <div>
+          <p class="text-sm font-bold text-gray-900">Multiple choice</p>
+          <p class="text-xs text-gray-500 mt-0.5">Choose an answer</p>
+        </div>
+      </label>
+
+      <label
+        class="border border-gray-200 rounded-xl p-4 flex gap-3 cursor-pointer hover:border-gray-900 has-[:checked]:border-gray-900 has-[:checked]:bg-gray-50 transition-all"
+      >
+        <input
+          type="radio"
+          name="format"
+          value="true_false"
+          class="mt-1 text-gray-900 focus:ring-gray-900"
+        />
+        <div>
+          <p class="text-sm font-bold text-gray-900">True / false</p>
+          <p class="text-xs text-gray-500 mt-0.5">Evaluate a statement</p>
+        </div>
+      </label>
+
+      <label
+        class="border border-gray-200 rounded-xl p-4 flex gap-3 cursor-pointer hover:border-gray-900 has-[:checked]:border-gray-900 has-[:checked]:bg-gray-50 transition-all"
+      >
+        <input
+          type="radio"
+          name="format"
+          value="short_essay"
+          class="mt-1 text-gray-900 focus:ring-gray-900"
+        />
+        <div>
+          <p class="text-sm font-bold text-gray-900">Short essay</p>
+          <p class="text-xs text-gray-500 mt-0.5">Explain in your own words</p>
+        </div>
+      </label>
+
+      <label
+        class="border border-gray-200 rounded-xl p-4 flex gap-3 cursor-pointer hover:border-gray-900 has-[:checked]:border-gray-900 has-[:checked]:bg-gray-50 transition-all"
+      >
+        <input
+          type="radio"
+          name="format"
+          value="mixed"
+          class="mt-1 text-gray-900 focus:ring-gray-900"
+        />
+        <div>
+          <p class="text-sm font-bold text-gray-900">Mixed</p>
+          <p class="text-xs text-gray-500 mt-0.5">Practice in all above formats</p>
+        </div>
+      </label>
+    </div>
+  </div>
+
+  <!-- Settings Row: Number of questions & Difficulty -->
+  <div class="flex flex-col md:flex-row gap-6">
+    <div class="flex-1">
+      <label class="block text-sm font-semibold text-gray-900 mb-2">Number of questions</label>
+      <div class="relative">
+        <select
+          name="num_questions"
+          class="w-full appearance-none border border-gray-300 rounded-xl p-3 pr-10 text-sm focus:ring-2 focus:ring-gray-900 focus:border-gray-900 outline-none bg-white"
+        >
+          <option value="5">5</option>
+          <option value="10" selected>10</option>
+          <option value="15">15</option>
+          <option value="20">20</option>
+        </select>
+
+        <!-- Custom Dropdown Arrow -->
+        <div
+          class="pointer-events-none absolute inset-y-0 right-0 flex items-center px-3 text-gray-500"
+        >
+          <svg class="h-4 w-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+            <path
+              stroke-linecap="round"
+              stroke-linejoin="round"
+              stroke-width="2"
+              d="M19 9l-7 7-7-7"
+            ></path>
+          </svg>
+        </div>
+      </div>
+    </div>
+
+    <div class="flex-1">
+      <label class="block text-sm font-semibold text-gray-900 mb-2">Difficulty</label>
+      <div class="relative">
+        <select
+          name="difficulty"
+          class="w-full appearance-none border border-gray-300 rounded-xl p-3 pr-10 text-sm focus:ring-2 focus:ring-gray-900 focus:border-gray-900 outline-none bg-white"
+        >
+          <option value="easy">Easy</option>
+          <option value="medium" selected>Medium</option>
+          <option value="hard">Hard</option>
+        </select>
+        <!-- Custom Dropdown Arrow -->
+        <div
+          class="pointer-events-none absolute inset-y-0 right-0 flex items-center px-3 text-gray-500"
+        >
+          <svg class="h-4 w-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+            <path
+              stroke-linecap="round"
+              stroke-linejoin="round"
+              stroke-width="2"
+              d="M19 9l-7 7-7-7"
+            ></path>
+          </svg>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Note: This hidden input satisfies the 'message' field required by your /api/chat backend during file upload -->
+  <input type="hidden" name="message" value="Generate practice session based on settings" />
+  <input type="hidden" name="user_action" value="generate_multiple_choice" />
+  <input type="hidden" name="message_history" value="[]" />
+
+  <p data-form-error role="alert" class="hidden text-xs font-medium text-red-600"></p>
+
+  <!-- Submit Button -->
+  <div class="pt-4 border-t border-gray-100 flex justify-end">
+    <button
+      data-submit-btn
+      type="submit"
+      class="bg-gray-900 hover:bg-black text-white font-medium text-sm px-6 py-3 rounded-xl transition-colors shadow-sm flex items-center gap-2"
+    >
+      Submit
+      <span data-submit-spinner class="htmx-indicator hidden text-white">
+        <svg
+          class="animate-spin h-4 w-4 text-white"
+          xmlns="http://www.w3.org/2000/svg"
+          fill="none"
+          viewBox="0 0 24 24"
+        >
+          <circle
+            class="opacity-25"
+            cx="12"
+            cy="12"
+            r="10"
+            stroke="currentColor"
+            stroke-width="4"
+          ></circle>
+          <path
+            class="opacity-75"
+            fill="currentColor"
+            d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"
+          ></path>
+        </svg>
+      </span>
+    </button>
+  </div>
+</form>

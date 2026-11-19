@@ -7,7 +7,7 @@ main_bp = Blueprint("main", __name__)
 
 @main_bp.get("/")
 def index():
-    return render_template("dashboard.html")
+    return render_template("partials/session_setup.html")
 
 
 @main_bp.get("/api/health")

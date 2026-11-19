@@ -1,3 +1,6 @@
 @import 'tailwindcss';
 
 /* You can write any custom CSS or @apply rules below */
+button {
+  cursor: pointer;
+}
