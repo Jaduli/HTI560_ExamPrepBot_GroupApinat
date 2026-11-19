@@ -1,18 +1,19 @@
 {% extends "base.html" %}
 
 {% block content %}
-<!-- Layout Grid: 2 Columns for Tablet/Desktop -->
-<div class="flex flex-col md:flex-row border-t border-gray-200 min-h-[600px]">
-  
-  <!-- LEFT COLUMN: Setup Form -->
-  <div class="flex-[1.3] p-6 md:p-8 border-r border-gray-200 flex flex-col" id="setup-form-container">
-    {% include 'partials/setup_form.html' %}
-  </div>
+  <!-- Layout Grid: 2 Columns for Tablet/Desktop -->
+  <div class="flex flex-col md:flex-row border-t border-gray-200 min-h-[600px]">
+    <!-- LEFT COLUMN: Dictates the row's height -->
+    <div
+      class="flex-[1.3] p-6 md:p-8 border-b md:border-b-0 md:border-r border-gray-200 flex flex-col"
+      id="setup-form-container"
+    >
+      {% include 'partials/setup_form.html' %}
+    </div>
 
-  <!-- RIGHT COLUMN: AI Assistant -->
-  <div class="flex-1 bg-gray-50/50 flex flex-col" id="assistant-container">
-    {% include 'partials/setup_assistant_chat.html' %}
+    <!-- RIGHT COLUMN: Stretches to match the left column without expanding it -->
+    <div class="flex-1 bg-gray-50/50 flex flex-col md:relative" id="assistant-container">
+      {% include 'partials/setup_assistant_chat.html' %}
+    </div>
   </div>
-
-</div>
 {% endblock %}
