@@ -21,6 +21,7 @@ async function submitToChatApi({
   pdfFile = null,
   pdfText = studySessionState.extractedPdfText,
   messageHistory = studySessionState.messageHistory,
+  currentQuestion = studySessionState.currentQuestion,
 }) {
   const formData = new FormData();
   formData.append('message', message.trim());
@@ -33,9 +34,14 @@ async function submitToChatApi({
     formData.append('pdf_text', pdfText);
   }
 
+  // Include active question context for standard tutor chat turns
+  if (currentQuestion && !userAction) {
+    formData.append('current_question', JSON.stringify(currentQuestion));
+  }
+
   const response = await fetch('/api/chat', {
     method: 'POST',
-    body: formData, // Browser automatically sets multipart/form-data boundary
+    body: formData,
   });
 
   const data = await response.json().catch(() => ({}));
@@ -115,6 +121,7 @@ async function handleSetupFormSubmit(event) {
     // If the server provided pre-rendered HTML, inject it
     if (data.html) {
       studySessionState.currentQuestion = data.reply;
+      studySessionState.messageHistory = [];
       renderGeneratedQuestion(data.html);
     } else {
       appendChatBubble('assistant', String(data.reply));
@@ -333,6 +340,7 @@ function initQuestionForm(form) {
 
       if (data.html) {
         studySessionState.currentQuestion = data.reply;
+        studySessionState.messageHistory = [];
         renderGeneratedQuestion(data.html);
       }
     } catch (error) {

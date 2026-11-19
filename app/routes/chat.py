@@ -35,8 +35,10 @@ async def chat():
         user_message = get_str(data, "message")
         user_action = get_str(data, "user_action")
         message_history = json.loads(get_str(data, "message_history"))
+        raw_question = get_str(data, "current_question")
+        current_question = json.loads(raw_question) if raw_question else None
     except json.JSONDecodeError:
-        return jsonify({"error": "Message history must be valid JSON."}), 400
+        return jsonify({"error": "Message history and current question must be valid JSON."}), 400
     except TypeError as error:
         return jsonify({"error": str(error)}), 400
 
@@ -59,7 +61,11 @@ async def chat():
 
     try:
         result, error = await generate_reply(
-            user_message, message_history, pdf_text, user_action
+            user_message,
+            message_history,
+            pdf_text,
+            user_action,
+            current_question=current_question,
         )
 
         if error:

@@ -37,7 +37,11 @@ def _get_ai_config():
 
 
 async def generate_reply(
-    content, message_history=None, pdf_text=None, user_action=None
+    content,
+    message_history=None,
+    pdf_text=None,
+    user_action=None,
+    current_question=None,
 ):
     """
     Calls AI API using Pipecat.
@@ -70,6 +74,18 @@ async def generate_reply(
         messages.append({
             "role": "user",
             "content": f"Reference PDF context (use as material):\n{pdf_text}",
+        })
+
+    # Add active question context so the tutor can give targeted hints/explanations
+    if current_question and isinstance(current_question, dict) and not user_action:
+        messages.append({
+            "role": "user",
+            "content": (
+                "Current multiple-choice question the student is answering:\n"
+                f"{json.dumps(current_question, ensure_ascii=False)}\n"
+                "Use this question to give hints or explanations, but do not reveal "
+                "the correct_answer unless the student explicitly asks for it."
+            ),
         })
 
     # Add message history
