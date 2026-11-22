@@ -214,20 +214,24 @@ def validate_multiple_choice(response):
         print(response)
         return None, "Error: AI returned invalid JSON."
 
-    error = get_str(json_response, "error")
+    try: 
+        error = get_str(json_response, "error")
+        question = get_str(json_response, "question")
+        correct_answer = get_str(json_response, "correct_answer")
+    except TypeError as e:
+        # Debug
+        print(json.dumps(json_response, indent=2))
+        return None, f"Error: AI returned invalid JSON structure. {str(e)}"
 
     if error == "INSUFFICIENT_CONTENT":
         return None, INSUFFICIENT_CONTENT_ERROR
     if error == "UNSUPPORTED_CONTENT":
         return None, UNSUPPORTED_CONTENT_ERROR
-
-    question = get_str(json_response, "question")
-    correct_answer = get_str(json_response, "correct_answer")
+    
     options = json_response.get("options", {})
 
     if (
-        not isinstance(question, str)
-        or not question.strip()
+        not question
         or not isinstance(options, dict)
         or set(options) != {"A", "B", "C", "D"}
         or any(not isinstance(option, str) or not option.strip() for option in options.values())
