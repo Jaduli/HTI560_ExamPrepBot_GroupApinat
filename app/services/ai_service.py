@@ -12,7 +12,7 @@ from app.prompts.user_actions import (
 )
 from app.prompts.default import DEFAULT_SYSTEM_PROMPT
 
-from app.utils.get import get_content_json
+from app.utils.get import get_str, get_content_json
 
 
 MAX_RETURN_TOKENS = 1000
@@ -214,16 +214,16 @@ def validate_multiple_choice(response):
         print(response)
         return None, "Error: AI returned invalid JSON."
 
-    error = json_response.get("error")
+    error = get_str(json_response, "error")
 
     if error == "INSUFFICIENT_CONTENT":
         return None, INSUFFICIENT_CONTENT_ERROR
     if error == "UNSUPPORTED_CONTENT":
         return None, UNSUPPORTED_CONTENT_ERROR
 
-    question = json_response.get("question")
-    options = json_response.get("options")
-    correct_answer = json_response.get("correct_answer")
+    question = get_str(json_response, "question")
+    correct_answer = get_str(json_response, "correct_answer")
+    options = json_response.get("options", {})
 
     if (
         not isinstance(question, str)
