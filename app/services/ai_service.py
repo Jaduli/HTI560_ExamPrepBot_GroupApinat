@@ -20,6 +20,9 @@ MAX_CONTENT_LENGTH = 40000
 MAX_HISTORY_MESSAGES = 20
 USER_ACTIONS = ["generate_multiple_choice"]
 
+INSUFFICIENT_CONTENT_ERROR = "Error: User material does not contain sufficient content for question creation."
+UNSUPPORTED_CONTENT_ERROR = "Error: User material contains unsupported or harmful material and cannot be used for question creation."
+
 
 def _get_ai_config():
     """Reads provider settings from Flask config with os.getenv fallback."""
@@ -195,6 +198,14 @@ def validate_multiple_choice(response):
     },
     "correct_answer": "A"
     }
+    Or in case of error:
+    {
+    "error": "ERROR_CODE"
+    }
+    
+    Currently available error codes:
+    - INSUFFICIENT_CONTENT (too little suitable content)
+    - UNSUPPORTED_CONTENT (NSFW material in content)
     """
     try:
         json_response = get_content_json(response)
@@ -202,6 +213,13 @@ def validate_multiple_choice(response):
         # Debug
         print(response)
         return None, "Error: AI returned invalid JSON."
+
+    error = json_response.get("error")
+
+    if error == "INSUFFICIENT_CONTENT":
+        return None, INSUFFICIENT_CONTENT_ERROR
+    if error == "UNSUPPORTED_CONTENT":
+        return None, UNSUPPORTED_CONTENT_ERROR
 
     question = json_response.get("question")
     options = json_response.get("options")

@@ -12,11 +12,11 @@ Raises ValueError in case of invalid data.
 
 MAX_PDF_SIZE = 10 * 1024 * 1024
 
-"""
-Reads PDF file and extracts available text. Does not handle images, encrypted files,
-or files exceeding set maximum size.
-"""
 def extract_pdf_text(file):
+    """
+    Reads PDF file and extracts available text. Does not handle images, encrypted files,
+    or files exceeding set maximum size.
+    """
     # Read first limit+1 characters
     content = file.read(MAX_PDF_SIZE + 1)
 

@@ -13,7 +13,17 @@ Do not invent unrelated questions or material.
 
 Each option must be at most 11 words.
 
-Return only valid JSON with this shape:
+If the PDF content does not have enough suitable material to create a question from, return:
+{
+  "error": "INSUFFICIENT_CONTENT"
+}
+
+If the PDF contains NSFW material, including but not limited to pornographic or harmful content, return:
+{
+  "error": "UNSUPPORTED_CONTENT"
+}
+
+Otherwise, return valid JSON with this shape:
 {
   "question": "Question text",
   "options": {

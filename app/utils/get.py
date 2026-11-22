@@ -22,11 +22,11 @@ def get_str(data: dict, key: str) -> str:
 
     return value.strip()
 
-"""
-Returns list with each element stripped.
-Does not handle strings in lists within the list.
-"""
 def get_list(data: dict, key: str) -> list:
+    """
+    Returns list with each element stripped.
+    Does not handle strings in lists within the list.
+    """
     value = data.get(key, [])
     stripped = []
 
@@ -63,11 +63,11 @@ def get_bool(data: dict, key: str) -> bool:
     
     return value
 
-"""
-Transform content to a usable JSON object.
-Returns object or error in case of invalid JSON.
-"""
 def get_content_json(response_content: str) -> dict:
+    """
+    Transform content to a usable JSON object.
+    Returns object or error in case of invalid JSON.
+    """
     content = response_content.strip()
 
     # Extract JSON object, removing headers and other irrelevant text
