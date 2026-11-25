@@ -10,7 +10,7 @@ const studySessionState = {
  *
  * Expected FormData fields by backend /api/chat:
  * - message (required non-empty string)
- * - user_action (optional string: "" or "generate_multiple_choice")
+ * - user_action (optional string: "", "generate_multiple_choice" or "setup_assistant")
  * - message_history (required valid JSON array string, e.g. "[]")
  * - pdf_file (optional File object)
  * - pdf_text (optional string fallback if pdf_file is omitted)
@@ -152,7 +152,9 @@ async function handleAssistantChatSubmit(event) {
   try {
     const data = await submitToChatApi({
       message: userMessage,
-      userAction: '', // Standard tutor reply
+      // Setup assistant only helps with session setup; once a question is
+      // active, use the standard tutor reply.
+      userAction: studySessionState.currentQuestion ? '' : 'setup_assistant',
     });
 
     const replyText =
@@ -201,6 +203,18 @@ function appendChatBubble(role, text) {
 }
 
 /**
+ * Clears the chat log (setup or previous-question messages are no longer
+ * relevant) and leaves a short starter message for the current question.
+ */
+function resetChatForQuestion() {
+  const container = document.getElementById('chat-container');
+  if (!container) return;
+
+  container.replaceChildren();
+  appendChatBubble('assistant', 'Ask me for a hint or an explanation about this question.');
+}
+
+/**
  * Injects server-rendered question HTML and binds answer-checking handlers.
  */
 function renderGeneratedQuestion(htmlString) {
@@ -208,6 +222,8 @@ function renderGeneratedQuestion(htmlString) {
   if (!target || !htmlString) return;
 
   target.innerHTML = htmlString;
+
+  resetChatForQuestion();
 
   const answerForm = target.querySelector('[data-answer-form]');
   if (answerForm) {
@@ -369,5 +385,14 @@ document.addEventListener('DOMContentLoaded', () => {
   const chatForm = document.querySelector('[data-chat-form]');
   if (chatForm) {
     chatForm.addEventListener('submit', handleAssistantChatSubmit);
+
+    // Enter sends the message; Shift+Enter inserts a newline
+    const chatTextarea = chatForm.querySelector('textarea[name="message"]');
+    chatTextarea?.addEventListener('keydown', (event) => {
+      if (event.key !== 'Enter' || event.shiftKey || event.isComposing) return;
+      event.preventDefault();
+      if (chatForm.querySelector('[data-submit-btn]')?.disabled) return; // request in flight
+      chatForm.requestSubmit();
+    });
   }
 });
