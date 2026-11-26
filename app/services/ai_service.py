@@ -8,7 +8,8 @@ from pipecat.services.deepseek.llm import DeepSeekLLMService
 from pipecat.services.groq.llm import GroqLLMService
 
 from app.prompts.user_actions import (
-    GENERATE_MULTIPLE_CHOICE_PROMPT
+    GENERATE_MULTIPLE_CHOICE_PROMPT,
+    SETUP_ASSISTANT_PROMPT,
 )
 from app.prompts.default import DEFAULT_SYSTEM_PROMPT
 
@@ -18,7 +19,7 @@ from app.utils.get import get_str, get_content_json
 MAX_RETURN_TOKENS = 1000
 MAX_CONTENT_LENGTH = 40000
 MAX_HISTORY_MESSAGES = 20
-USER_ACTIONS = ["generate_multiple_choice"]
+USER_ACTIONS = ["generate_multiple_choice", "setup_assistant"]
 
 INSUFFICIENT_CONTENT_ERROR = "Error: User material does not contain sufficient content for question creation."
 UNSUPPORTED_CONTENT_ERROR = "Error: User material contains unsupported or harmful material and cannot be used for question creation."
@@ -158,6 +159,8 @@ def get_action_prompt(action: str) -> str:
     """
     if action == "generate_multiple_choice":
         return GENERATE_MULTIPLE_CHOICE_PROMPT
+    if action == "setup_assistant":
+        return SETUP_ASSISTANT_PROMPT
     return DEFAULT_SYSTEM_PROMPT
 
 
