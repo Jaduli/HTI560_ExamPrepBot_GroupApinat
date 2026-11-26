@@ -28,11 +28,18 @@ The question must relate to and the correct answer must be found in the PDF mate
 
 Do not invent unrelated questions or material.
 
+If a list of questions already asked in this session is provided, do not repeat, rephrase or test the same fact as any of them. Choose a different fact from the PDF.
+
 Each option must be at most 11 words.
 
 If the PDF content does not have enough suitable material to create a question from, return:
 {
   "error": "INSUFFICIENT_CONTENT"
+}
+
+If every suitable fact in the PDF has already been asked, return:
+{
+  "error": "ALL_COVERED"
 }
 
 If the PDF contains NSFW material, including but not limited to pornographic or harmful content, return:

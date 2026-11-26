@@ -37,10 +37,17 @@ async def chat():
         message_history = json.loads(get_str(data, "message_history"))
         raw_question = get_str(data, "current_question")
         current_question = json.loads(raw_question) if raw_question else None
+        raw_previous = get_str(data, "previous_questions")
+        previous_questions = json.loads(raw_previous) if raw_previous else []
     except json.JSONDecodeError:
-        return jsonify({"error": "Message history and current question must be valid JSON."}), 400
+        return jsonify({
+            "error": "Message history, current question and previous questions must be valid JSON."
+        }), 400
     except TypeError as error:
         return jsonify({"error": str(error)}), 400
+
+    if not isinstance(previous_questions, list):
+        return jsonify({"error": "Previous questions must be a list."}), 400
 
     if not user_message:
         return jsonify({"error": "User message must not be empty."}), 400
@@ -66,6 +73,7 @@ async def chat():
             pdf_text,
             user_action,
             current_question=current_question,
+            previous_questions=previous_questions,
         )
 
         if error:

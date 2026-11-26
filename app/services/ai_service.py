@@ -1,4 +1,5 @@
 import os
+import re
 import json
 from flask import current_app
 
@@ -21,8 +22,25 @@ MAX_CONTENT_LENGTH = 40000
 MAX_HISTORY_MESSAGES = 20
 USER_ACTIONS = ["generate_multiple_choice", "setup_assistant"]
 
+# Avoiding repeated questions: the client sends the questions already asked in
+# the session, the model is told not to repeat them, and a new question that is
+# still too similar to an earlier one is regenerated.
+MAX_PREVIOUS_QUESTIONS = 20
+MAX_PREVIOUS_QUESTION_CHARS = 200
+MAX_DUPLICATE_RETRIES = 2
+SIMILAR_QUESTION_THRESHOLD = 0.6  # word overlap (0-1) of the question texts
+SAME_ANSWER_THRESHOLD = 0.35  # lower threshold when the correct answer is also the same
+STOPWORDS = {
+    "a", "an", "the", "of", "in", "on", "at", "to", "is", "are", "was", "were", "be", "been",
+    "which", "what", "who", "whom", "whose", "when", "where", "why", "how", "did", "does", "do",
+    "for", "by", "with", "from", "and", "or", "as", "that", "this", "these", "those", "during",
+    "about", "following", "correct", "statement", "best", "most",
+}
+
 INSUFFICIENT_CONTENT_ERROR = "Error: User material does not contain sufficient content for question creation."
 UNSUPPORTED_CONTENT_ERROR = "Error: User material contains unsupported or harmful material and cannot be used for question creation."
+ALL_COVERED_ERROR = "Error: The uploaded material has already been fully covered by the earlier questions."
+DUPLICATE_QUESTION_ERROR = "Error: Could not generate a new question that differs from the earlier ones. The material may already be covered."
 
 
 def _get_ai_config():
@@ -46,11 +64,15 @@ async def generate_reply(
     pdf_text=None,
     user_action=None,
     current_question=None,
+    previous_questions=None,
 ):
     """
     Calls AI API using Pipecat.
     Uses content (user message), message history, PDF file text, and
     possible user action in generating response.
+
+    previous_questions: list of {"question", "answer"} already asked in the
+    session. Used by generate_multiple_choice to avoid repeating questions.
     """
     messages = []
     system_prompt = DEFAULT_SYSTEM_PROMPT
@@ -94,6 +116,15 @@ async def generate_reply(
 
     # Add message history
     messages.extend(validate_message_history(list(message_history or [])))
+
+    # Tell the question generator which questions were already asked
+    previous = []
+    previous_index = None
+    if user_action == "generate_multiple_choice":
+        previous = clean_previous_questions(previous_questions)
+        if previous:
+            previous_index = len(messages)
+            messages.append({"role": "user", "content": format_previous_questions(previous)})
 
     # Add new user message
     messages.append({"role": "user", "content": content})
@@ -139,18 +170,37 @@ async def generate_reply(
     if not llm:
         return None, ("Error: Invalid API provider. Check .env for available providers.", 500)
 
-    # Call AI with context
-    result = await llm.run_inference(context, max_tokens=MAX_RETURN_TOKENS)
+    # Call AI with context. A generated question that is too similar to an
+    # earlier one is rejected and generated again (a limited number of times).
+    max_attempts = 1 + (MAX_DUPLICATE_RETRIES if previous else 0)
+    for _ in range(max_attempts):
+        result = await llm.run_inference(context, max_tokens=MAX_RETURN_TOKENS)
 
-    if not result:
-        return None, ("Error: AI returned an empty response.", 502)
+        if not result:
+            return None, ("Error: AI returned an empty response.", 502)
 
-    if user_action == "generate_multiple_choice":
-        result, error = validate_multiple_choice(result)
+        if user_action != "generate_multiple_choice":
+            return result, None
+
+        question, error = validate_multiple_choice(result)
         if error:
             return None, (error, 502)
 
-    return result, None
+        if not previous or not is_repeated_question(question, previous):
+            return question, None
+
+        # Debug
+        print("Repeated question rejected:", question["question"])
+
+        # Add the rejected question to the list so the model avoids it as well
+        previous.append({
+            "question": question["question"],
+            "answer": question["options"][question["correct_answer"]],
+        })
+        messages[previous_index]["content"] = format_previous_questions(previous)
+        context = LLMContext(messages=messages)
+
+    return None, (DUPLICATE_QUESTION_ERROR, 502)
 
 
 def get_action_prompt(action: str) -> str:
@@ -162,6 +212,71 @@ def get_action_prompt(action: str) -> str:
     if action == "setup_assistant":
         return SETUP_ASSISTANT_PROMPT
     return DEFAULT_SYSTEM_PROMPT
+
+
+def clean_previous_questions(previous_questions):
+    """
+    Keeps the most recent previously asked questions as {"question", "answer"}
+    items with limited text length. Skips invalid items.
+    """
+    cleaned = []
+    for item in previous_questions or []:
+        if not isinstance(item, dict):
+            continue
+        question = item.get("question")
+        answer = item.get("answer", "")
+        if not isinstance(question, str) or not question.strip():
+            continue
+        cleaned.append({
+            "question": question.strip()[:MAX_PREVIOUS_QUESTION_CHARS],
+            "answer": answer.strip()[:MAX_PREVIOUS_QUESTION_CHARS] if isinstance(answer, str) else "",
+        })
+    return cleaned[-MAX_PREVIOUS_QUESTIONS:]
+
+
+def format_previous_questions(previous):
+    """
+    Message text that lists the questions already asked in the session.
+    """
+    lines = [
+        "Questions already asked in this session. Do not repeat, rephrase or test "
+        "the same fact as any of them. Choose a different fact from the PDF:"
+    ]
+    for number, item in enumerate(previous, start=1):
+        line = f"{number}. {item['question']}"
+        if item["answer"]:
+            line += f" (answer: {item['answer']})"
+        lines.append(line)
+    return "\n".join(lines)
+
+
+def _tokens(text):
+    return {word for word in re.findall(r"\w+", text.lower()) if word not in STOPWORDS}
+
+
+def _overlap(first, second):
+    if not first or not second:
+        return 0.0
+    return len(first & second) / len(first | second)
+
+
+def is_repeated_question(question, previous):
+    """
+    Checks whether a generated question is too similar to an earlier one.
+    Compares the words of the question texts, with a lower threshold when the
+    correct answer is the same (the same fact asked in different words).
+    """
+    new_question = _tokens(question["question"])
+    new_answer = _tokens(question["options"][question["correct_answer"]])
+
+    for item in previous:
+        overlap = _overlap(new_question, _tokens(item["question"]))
+        if overlap >= SIMILAR_QUESTION_THRESHOLD:
+            return True
+        if overlap >= SAME_ANSWER_THRESHOLD and new_answer and new_answer == _tokens(item["answer"]):
+            return True
+
+    return False
 
 
 def validate_message_history(message_history):
@@ -209,6 +324,7 @@ def validate_multiple_choice(response):
     Currently available error codes:
     - INSUFFICIENT_CONTENT (too little suitable content)
     - UNSUPPORTED_CONTENT (NSFW material in content)
+    - ALL_COVERED (every suitable fact was already asked in this session)
     """
     try:
         json_response = get_content_json(response)
@@ -230,7 +346,9 @@ def validate_multiple_choice(response):
         return None, INSUFFICIENT_CONTENT_ERROR
     if error == "UNSUPPORTED_CONTENT":
         return None, UNSUPPORTED_CONTENT_ERROR
-    
+    if error == "ALL_COVERED":
+        return None, ALL_COVERED_ERROR
+
     options = json_response.get("options", {})
 
     if (

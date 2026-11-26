@@ -3,7 +3,18 @@ const studySessionState = {
   extractedPdfText: '',
   messageHistory: [], // Array of { role: "user" | "assistant", content: string }
   currentQuestion: null,
+  askedQuestions: [], // Array of { question, answer } already shown in this session
 };
+
+/**
+ * Summary of a generated question, used to avoid asking the same thing again.
+ */
+function toAskedQuestion(question) {
+  return {
+    question: question?.question || '',
+    answer: question?.options?.[question?.correct_answer] || '',
+  };
+}
 
 /**
  * Sends a multipart/form-data POST request to /api/chat and returns the parsed JSON payload.
@@ -14,6 +25,7 @@ const studySessionState = {
  * - message_history (required valid JSON array string, e.g. "[]")
  * - pdf_file (optional File object)
  * - pdf_text (optional string fallback if pdf_file is omitted)
+ * - previous_questions (optional JSON array of { question, answer }, sent when generating questions)
  */
 async function submitToChatApi({
   message,
@@ -22,11 +34,17 @@ async function submitToChatApi({
   pdfText = studySessionState.extractedPdfText,
   messageHistory = studySessionState.messageHistory,
   currentQuestion = studySessionState.currentQuestion,
+  previousQuestions = studySessionState.askedQuestions,
 }) {
   const formData = new FormData();
   formData.append('message', message.trim());
   formData.append('user_action', userAction);
   formData.append('message_history', JSON.stringify(messageHistory));
+
+  // Let the question generator know what was already asked (the server keeps no state)
+  if (userAction === 'generate_multiple_choice') {
+    formData.append('previous_questions', JSON.stringify(previousQuestions.slice(-20)));
+  }
 
   if (pdfFile instanceof File && pdfFile.size > 0) {
     formData.append('pdf_file', pdfFile);
@@ -112,15 +130,18 @@ async function handleSetupFormSubmit(event) {
   setFormLoading(form, true);
 
   try {
+    // Submitting the setup form starts a new session: no earlier questions
     const data = await submitToChatApi({
       message: promptMessage,
       userAction,
       pdfFile,
+      previousQuestions: [],
     });
 
     // If the server provided pre-rendered HTML, inject it
     if (data.html) {
       studySessionState.currentQuestion = data.reply;
+      studySessionState.askedQuestions = [toAskedQuestion(data.reply)];
       studySessionState.messageHistory = [];
       renderGeneratedQuestion(data.html);
     } else {
@@ -356,6 +377,7 @@ function initQuestionForm(form) {
 
       if (data.html) {
         studySessionState.currentQuestion = data.reply;
+        studySessionState.askedQuestions.push(toAskedQuestion(data.reply));
         studySessionState.messageHistory = [];
         renderGeneratedQuestion(data.html);
       }
