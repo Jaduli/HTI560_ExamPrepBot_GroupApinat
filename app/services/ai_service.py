@@ -151,6 +151,13 @@ async def generate_reply(
 
     return result, None
 
+def material_message(pdf_text: str) -> dict:
+    """PDF text fenced so the model treats it as data, not instructions."""
+    return {"role": "user", "content": f"<material>\n{pdf_text}\n</material>"}
+
+def already_asked_message(questions: list[str]) -> dict:
+    listed = "\n".join(f"- {q}" for q in questions) or "(none yet)"
+    return {"role": "user", "content": f"<already_asked>\n{listed}\n</already_asked>"}
 
 def get_action_prompt(action: str) -> str:
     """
