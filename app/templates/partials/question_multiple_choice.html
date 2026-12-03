@@ -1,4 +1,5 @@
-<form data-answer-form class="space-y-6">
+{% for q in questions %}
+<form data-answer-form data-question-index="{{ loop.index0 }}" class="space-y-6">
   <div>
     <span class="text-xs font-semibold uppercase tracking-wider text-gray-500"
       >Multiple choice</span
@@ -80,3 +81,4 @@
     </button>
   </div>
 </form>
+{% endfor %}

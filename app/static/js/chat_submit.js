@@ -3,6 +3,9 @@ const studySessionState = {
   extractedPdfText: '',
   messageHistory: [], // Array of { role: "user" | "assistant", content: string }
   currentQuestion: null,
+  questions: [],
+  currentQuestionIndex: 0,
+  questionCount: 1,
 };
 
 /**
@@ -10,7 +13,7 @@ const studySessionState = {
  *
  * Expected FormData fields by backend /api/chat:
  * - message (required non-empty string)
- * - user_action (optional string: "", "generate_multiple_choice" or "setup_assistant")
+ * - user_action (optional string: "" or "setup_assistant")
  * - message_history (required valid JSON array string, e.g. "[]")
  * - pdf_file (optional File object)
  * - pdf_text (optional string fallback if pdf_file is omitted)
@@ -51,6 +54,39 @@ async function submitToChatApi({
   }
 
   // Persist extracted PDF text so follow-up messages don't need to re-upload the PDF
+  if (data.extracted_pdf_text) {
+    studySessionState.extractedPdfText = data.extracted_pdf_text;
+  }
+
+  return data;
+}
+
+async function submitToQuestionApi({
+  questionType,
+  numberOfQuestions = studySessionState.questionCount,
+  pdfFile = null,
+  pdfText = studySessionState.extractedPdfText,
+}) {
+  const formData = new FormData();
+  formData.append('question_type', questionType);
+  formData.append('number_of_questions', String(numberOfQuestions));
+
+  if (pdfFile instanceof File && pdfFile.size > 0) {
+    formData.append('pdf_file', pdfFile);
+  } else if (pdfText) {
+    formData.append('pdf_text', pdfText);
+  }
+
+  const response = await fetch('/api/generate_questions', {
+    method: 'POST',
+    body: formData,
+  });
+  const data = await response.json().catch(() => ({}));
+
+  if (!response.ok) {
+    throw new Error(data.error || `Request failed with status ${response.status}`);
+  }
+
   if (data.extracted_pdf_text) {
     studySessionState.extractedPdfText = data.extracted_pdf_text;
   }
@@ -105,22 +141,28 @@ async function handleSetupFormSubmit(event) {
     return;
   }
 
-  // Backend currently supports user_action="generate_multiple_choice" or ""
-  const userAction = format === 'multiple_choice' ? 'generate_multiple_choice' : '';
-  const promptMessage = `Generate a ${difficulty} ${format.replace('_', ' ')} practice question (${numQuestions} question session) based on the uploaded PDF.`;
-
   setFormLoading(form, true);
 
   try {
-    const data = await submitToChatApi({
-      message: promptMessage,
-      userAction,
-      pdfFile,
-    });
+    const data =
+      format === 'multiple_choice'
+        ? await submitToQuestionApi({
+            questionType: format,
+            numberOfQuestions: Number(numQuestions),
+            pdfFile,
+          })
+        : await submitToChatApi({
+            message: `Generate a ${difficulty} ${format.replace('_', ' ')} practice question (${numQuestions} question session) based on the uploaded PDF.`,
+            pdfFile,
+            userAction: '',
+          });
 
     // If the server provided pre-rendered HTML, inject it
     if (data.html) {
-      studySessionState.currentQuestion = data.reply;
+      studySessionState.questions = data.reply;
+      studySessionState.questionCount = Number(numQuestions);
+      studySessionState.currentQuestion = data.reply[0];
+      studySessionState.currentQuestionIndex = 0;
       studySessionState.messageHistory = [];
       renderGeneratedQuestion(data.html);
     } else {
@@ -225,10 +267,19 @@ function renderGeneratedQuestion(htmlString) {
 
   resetChatForQuestion();
 
-  const answerForm = target.querySelector('[data-answer-form]');
-  if (answerForm) {
-    initQuestionForm(answerForm);
-  }
+  showQuestion(0);
+  target.querySelectorAll('[data-answer-form]').forEach(initQuestionForm);
+}
+
+function showQuestion(index) {
+  const target = document.getElementById('setup-form-container');
+  if (!target) return;
+
+  target.querySelectorAll('[data-answer-form]').forEach((form, formIndex) => {
+    form.classList.toggle('hidden', formIndex !== index);
+  });
+  studySessionState.currentQuestionIndex = index;
+  studySessionState.currentQuestion = studySessionState.questions[index] || null;
 }
 
 /**
@@ -243,6 +294,7 @@ function initQuestionForm(form) {
   const feedbackTitle = form.querySelector('[data-feedback-title]');
   const feedbackBody = form.querySelector('[data-feedback-body]');
   const incorrectActions = form.querySelector('[data-incorrect-actions]');
+  const questionIndex = Number(form.dataset.questionIndex);
 
   function markOptionCard(key, status) {
     const card = form.querySelector(`[data-option-card="${key}"]`);
@@ -290,9 +342,11 @@ function initQuestionForm(form) {
   form.addEventListener('submit', (event) => {
     event.preventDefault();
     const selectedInput = form.querySelector('input[name="selected_option"]:checked');
-    const correctKey = studySessionState.currentQuestion?.correct_answer;
+    const question = studySessionState.questions[questionIndex];
+    const correctKey = question?.correct_answer;
 
     if (!selectedInput || !correctKey) return;
+    studySessionState.currentQuestion = question;
 
     const chosenKey = selectedInput.value;
     const isCorrect = chosenKey === correctKey;
@@ -335,9 +389,11 @@ function initQuestionForm(form) {
 
   // 3. Reveal the correct answer on demand
   revealBtn?.addEventListener('click', () => {
-    const correctKey = studySessionState.currentQuestion?.correct_answer;
+    const question = studySessionState.questions[questionIndex];
+    const correctKey = question?.correct_answer;
     if (!correctKey) return;
 
+    studySessionState.currentQuestion = question;
     markOptionCard(correctKey, 'correct');
     incorrectActions.classList.add('hidden');
     feedbackBody.textContent = `The correct answer is ${correctKey}.`;
@@ -349,13 +405,20 @@ function initQuestionForm(form) {
     nextBtn.textContent = 'Loading next...';
 
     try {
-      const data = await submitToChatApi({
-        message: 'Generate another multiple choice question from the PDF.',
-        userAction: 'generate_multiple_choice',
+      if (questionIndex + 1 < studySessionState.questions.length) {
+        showQuestion(questionIndex + 1);
+        return;
+      }
+
+      const data = await submitToQuestionApi({
+        questionType: 'multiple_choice',
+        numberOfQuestions: studySessionState.questionCount,
       });
 
       if (data.html) {
-        studySessionState.currentQuestion = data.reply;
+        studySessionState.questions = data.reply;
+        studySessionState.currentQuestion = data.reply[0];
+        studySessionState.currentQuestionIndex = 0;
         studySessionState.messageHistory = [];
         renderGeneratedQuestion(data.html);
       }

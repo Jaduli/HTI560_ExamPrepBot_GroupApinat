@@ -1,8 +1,8 @@
 import json
 import logging
-from flask import Blueprint, jsonify, render_template, request
+from flask import Blueprint, jsonify, request
 
-from app.services.ai_service import generate_reply
+from app.services.ai_service import generate_chat_reply
 from app.utils.file_handling import extract_pdf_text
 from app.utils.get import get_str
 
@@ -16,9 +16,6 @@ async def chat():
     Handles chat requests by processing user messages, message history,
     and uploaded PDF files. Validates the input, generates an AI response,
     and returns the reply along with any extracted PDF text.
-
-    User actions can be used to generate a certain type of response, e.g.
-    a multiple choice question.
 
     Returns 400 if user data is invalid,
     413 (Content Too Large) in case context exceeds limit,
@@ -34,7 +31,8 @@ async def chat():
     try:
         user_message = get_str(data, "message")
         user_action = get_str(data, "user_action")
-        message_history = json.loads(get_str(data, "message_history"))
+        raw_history = get_str(data, "message_history")
+        message_history = json.loads(raw_history) if raw_history else None
         raw_question = get_str(data, "current_question")
         current_question = json.loads(raw_question) if raw_question else None
     except json.JSONDecodeError:
@@ -60,7 +58,7 @@ async def chat():
         pdf_text = get_str(data, "pdf_text")
 
     try:
-        result, error = await generate_reply(
+        result, error = await generate_chat_reply(
             user_message,
             message_history,
             pdf_text,
@@ -72,17 +70,7 @@ async def chat():
             error_message, status = error
             return jsonify({"error": error_message}), status
 
-        response_payload = {
-            "reply": result, 
-            "extracted_pdf_text": pdf_text
-        }
-
-        # If the result is a dictionary (our parsed MCQ JSON), render the partial
-        if isinstance(result, dict) and user_action == "generate_multiple_choice":
-            response_payload["html"] = render_template(
-                "partials/question_multiple_choice.html", 
-                q=result
-            )
+        response_payload = {"reply": result, "extracted_pdf_text": pdf_text}
 
         return jsonify(response_payload), 200
 

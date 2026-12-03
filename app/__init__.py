@@ -14,8 +14,10 @@ def create_app(config_class=Config) -> Flask:
 
     from app.routes.main import main_bp
     from app.routes.chat import chat_bp
+    from app.routes.actions import actions_bp
 
     app.register_blueprint(main_bp)
     app.register_blueprint(chat_bp)
+    app.register_blueprint(actions_bp)
 
     return app

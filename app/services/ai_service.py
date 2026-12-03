@@ -8,8 +8,10 @@ from pipecat.services.deepseek.llm import DeepSeekLLMService
 from pipecat.services.groq.llm import GroqLLMService
 
 from app.prompts.user_actions import (
-    GENERATE_MULTIPLE_CHOICE_PROMPT,
     SETUP_ASSISTANT_PROMPT,
+)
+from app.prompts.question_types import (
+    GENERATE_MULTIPLE_CHOICE_PROMPT,
 )
 from app.prompts.default import DEFAULT_SYSTEM_PROMPT
 
@@ -19,7 +21,8 @@ from app.utils.get import get_str, get_content_json
 MAX_RETURN_TOKENS = 1000
 MAX_CONTENT_LENGTH = 40000
 MAX_HISTORY_MESSAGES = 20
-USER_ACTIONS = ["generate_multiple_choice", "setup_assistant"]
+USER_ACTIONS = ["setup_assistant"]
+QUESTION_TYPES = ["multiple_choice"]
 
 INSUFFICIENT_CONTENT_ERROR = "Error: User material does not contain sufficient content for question creation."
 UNSUPPORTED_CONTENT_ERROR = "Error: User material contains unsupported or harmful material and cannot be used for question creation."
@@ -40,7 +43,57 @@ def _get_ai_config():
     )
 
 
-async def generate_reply(
+async def _run_inference(system_prompt, messages):
+    context = LLMContext(messages=messages)
+    api_provider, api_key, ai_model = _get_ai_config()
+
+    if not api_key:
+        return None, ("Error: API_KEY is missing.", 500)
+
+    # Debug: print content sent to message generation
+    print("{--SYSTEM--}\n", system_prompt, "\n\n{--MESSAGES--}\n")
+    print(json.dumps(context.messages, ensure_ascii=False, indent=2))
+
+    llm = None
+    # Fetch Pipecat LLM service based on API provider
+    match api_provider:
+        case "openai":
+            llm = OpenAILLMService(
+                api_key=api_key,
+                settings=OpenAILLMService.Settings(
+                    model=ai_model,
+                    system_instruction=system_prompt,
+                ),
+            )
+        case "deepseek":
+            llm = DeepSeekLLMService(
+                api_key=api_key,
+                settings=DeepSeekLLMService.Settings(
+                    model=ai_model,
+                    system_instruction=system_prompt,
+                ),
+            )
+        case "groq":
+            llm = GroqLLMService(
+                api_key=api_key,
+                settings=GroqLLMService.Settings(
+                    model=ai_model,
+                    system_instruction=system_prompt,
+                ),
+            )
+
+    if not llm:
+        return None, ("Error: Invalid API provider. Check .env for available providers.", 500)
+
+    # Call AI with context
+    result = await llm.run_inference(context, max_tokens=MAX_RETURN_TOKENS)
+
+    if not result:
+        return None, ("Error: AI returned an empty response.", 502)
+    return result, None
+
+
+async def generate_chat_reply(
     content,
     message_history=None,
     pdf_text=None,
@@ -54,10 +107,6 @@ async def generate_reply(
     """
     messages = []
     system_prompt = DEFAULT_SYSTEM_PROMPT
-    api_provider, api_key, ai_model = _get_ai_config()
-
-    if not api_key:
-        return None, ("Error: API_KEY is missing.", 500)
 
     # Validify user action is available
     if user_action and user_action not in USER_ACTIONS:
@@ -102,63 +151,65 @@ async def generate_reply(
     if sum(len(message["content"]) for message in messages) > MAX_CONTENT_LENGTH:
         return None, ("Error: Content too long.", 413)
 
-    context = LLMContext(messages=messages)
+    result, error = await _run_inference(system_prompt, messages)
+    if error:
+        return None, error
 
-    # Debug: print content sent to message generation
-    print("{--SYSTEM--}\n", system_prompt, "\n\n{--MESSAGES--}\n")
-    print(json.dumps(context.messages, ensure_ascii=False, indent=2))
+    return result, None
 
-    llm = None
-    # Fetch Pipecat LLM service based on API provider
-    match api_provider:
-        case "openai":
-            llm = OpenAILLMService(
-                api_key=api_key,
-                settings=OpenAILLMService.Settings(
-                    model=ai_model,
-                    system_instruction=system_prompt,
-                ),
-            )
-        case "deepseek":
-            llm = DeepSeekLLMService(
-                api_key=api_key,
-                settings=DeepSeekLLMService.Settings(
-                    model=ai_model,
-                    system_instruction=system_prompt,
-                ),
-            )
-        case "groq":
-            llm = GroqLLMService(
-                api_key=api_key,
-                settings=GroqLLMService.Settings(
-                    model=ai_model,
-                    system_instruction=system_prompt,
-                ),
-            )
 
-    if not llm:
-        return None, ("Error: Invalid API provider. Check .env for available providers.", 500)
+async def generate_questions(pdf_text, question_type, number_of_questions):
+    """
+    Generates a numeber of questions using the supplied PDF text and question type.
+    """
+    if question_type not in QUESTION_TYPES:
+        return None, (f"Error: Unsupported question type: {question_type}.", 400)
+    if not pdf_text:
+        return None, ("Error: PDF material is required.", 400)
+    if not (0 < number_of_questions <= 5):
+        return None, ("Error: Invalid question amount. Range must be between 1 and 5.", 400)
 
-    # Call AI with context
-    result = await llm.run_inference(context, max_tokens=MAX_RETURN_TOKENS)
+    messages = [{
+        "role": "user",
+        "content": f"Reference PDF context (use as material):\n{pdf_text}",
+    }]
+    if sum(len(message["content"]) for message in messages) > MAX_CONTENT_LENGTH:
+        return None, ("Error: Content too long.", 413)
 
-    if not result:
-        return None, ("Error: AI returned an empty response.", 502)
+    messages.append({
+        "role": "user",
+        "content": (
+            f"Generate {number_of_questions} questions, each unique from the previous questions."
+            f" If there is not enough context to generate {number_of_questions} questions,"
+            " generate less."
+        ),
+    })
 
-    if user_action == "generate_multiple_choice":
+
+    result, error = await _run_inference(
+        get_question_prompt(question_type),
+        messages
+    )
+    if error:
+        return None, error
+
+    if question_type == "multiple_choice":
         result, error = validate_multiple_choice(result)
         if error:
             return None, (error, 502)
 
     return result, None
 
+def get_question_prompt(question_type: str) -> str:
+    if question_type == "multiple_choice":
+        return GENERATE_MULTIPLE_CHOICE_PROMPT
+    return DEFAULT_SYSTEM_PROMPT
+
 
 def get_action_prompt(action: str) -> str:
     """
     Gets prompt for user action (see: app/prompts/user_actions.py).
     """
-    if action == "generate_multiple_choice":
-        return GENERATE_MULTIPLE_CHOICE_PROMPT
     if action == "setup_assistant":
         return SETUP_ASSISTANT_PROMPT
     return DEFAULT_SYSTEM_PROMPT
@@ -188,64 +239,74 @@ def validate_message_history(message_history):
 
 def validate_multiple_choice(response):
     """
-    Validates multiple choice response from AI.
+    Validates multiple choice response from AI (see: prompts/question_types.py).
 
-    Expected JSON format:
-    {
-    "question": "Question text",
-    "options": {
-        "A": "First option",
-        "B": "Second option",
-        "C": "Third option",
-        "D": "Fourth option"
-    },
-    "correct_answer": "A"
-    }
-    Or in case of error:
-    {
-    "error": "ERROR_CODE"
-    }
-    
     Currently available error codes:
     - INSUFFICIENT_CONTENT (too little suitable content)
     - UNSUPPORTED_CONTENT (NSFW material in content)
     """
     try:
-        json_response = get_content_json(response)
-    except ValueError:
-        # Debug
-        print(response)
+        try:
+            json_response = json.loads(response.strip())
+        except json.JSONDecodeError:
+            array_start = response.find("[")
+            array_end = response.rfind("]")
+            if array_start >= 0 and array_end > array_start:
+                json_response = json.loads(response[array_start:array_end + 1])
+            else:
+                json_response = get_content_json(response)
+    except (AttributeError, TypeError, ValueError):
         return None, "Error: AI returned invalid JSON."
 
-    try: 
-        error = get_str(json_response, "error")
-        question = get_str(json_response, "question")
-        correct_answer = get_str(json_response, "correct_answer")
-    except TypeError as e:
-        # Debug
-        print(json.dumps(json_response, indent=2))
-        return None, f"Error: AI returned invalid JSON structure. {str(e)}"
+    if isinstance(json_response, dict):
+        try:
+            error = get_str(json_response, "error")
+        except TypeError as error:
+            return None, f"Error: AI returned invalid JSON structure. {str(error)}"
 
-    if error == "INSUFFICIENT_CONTENT":
-        return None, INSUFFICIENT_CONTENT_ERROR
-    if error == "UNSUPPORTED_CONTENT":
-        return None, UNSUPPORTED_CONTENT_ERROR
-    
-    options = json_response.get("options", {})
+        if error == "INSUFFICIENT_CONTENT":
+            return None, INSUFFICIENT_CONTENT_ERROR
+        if error == "UNSUPPORTED_CONTENT":
+            return None, UNSUPPORTED_CONTENT_ERROR
+        questions = [json_response]
+    elif isinstance(json_response, list):
+        questions = json_response
+    else:
+        return None, "Error: AI returned an invalid JSON structure."
 
-    if (
-        not question
-        or not isinstance(options, dict)
-        or set(options) != {"A", "B", "C", "D"}
-        or any(not isinstance(option, str) or not option.strip() for option in options.values())
-        or correct_answer not in options
-    ):
-        # Debug
-        print(json.dumps(json_response, indent=2))
+    if not questions:
         return None, "Error: AI returned an invalid multiple-choice question."
 
-    return {
-        "question": question,
-        "options": options,
-        "correct_answer": correct_answer,
-    }, None
+    validated_questions = []
+    for index, question_data in enumerate(questions, start=1):
+        if not isinstance(question_data, dict):
+            return None, "Error: AI returned an invalid JSON structure."
+
+        try:
+            question = get_str(question_data, "question")
+            correct_answer = get_str(question_data, "correct_answer")
+        except TypeError as error:
+            return None, f"Error: AI returned invalid JSON structure. {str(error)}"
+
+        options = question_data.get("options")
+        question_id = question_data.get("id", index)
+        if (
+            isinstance(question_id, bool)
+            or not isinstance(question_id, int)
+            or question_id < 1
+            or not question
+            or not isinstance(options, dict)
+            or set(options) != {"A", "B", "C", "D"}
+            or any(not isinstance(option, str) or not option.strip() for option in options.values())
+            or correct_answer not in options
+        ):
+            return None, "Error: AI returned an invalid multiple-choice question."
+
+        validated_questions.append({
+            "id": question_id,
+            "question": question,
+            "options": options,
+            "correct_answer": correct_answer,
+        })
+
+    return validated_questions, None

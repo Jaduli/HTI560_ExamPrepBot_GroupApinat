@@ -191,10 +191,11 @@
           name="num_questions"
           class="w-full appearance-none border border-gray-300 rounded-xl p-3 pr-10 text-sm focus:ring-2 focus:ring-gray-900 focus:border-gray-900 outline-none bg-white"
         >
-          <option value="5">5</option>
-          <option value="10" selected>10</option>
-          <option value="15">15</option>
-          <option value="20">20</option>
+          <option value="1">1</option>
+          <option value="2">2</option>
+          <option value="3">3</option>
+          <option value="4">4</option>
+          <option value="5" selected>5</option>
         </select>
 
         <!-- Custom Dropdown Arrow -->
@@ -240,11 +241,6 @@
       </div>
     </div>
   </div>
-
-  <!-- Note: This hidden input satisfies the 'message' field required by your /api/chat backend during file upload -->
-  <input type="hidden" name="message" value="Generate practice session based on settings" />
-  <input type="hidden" name="user_action" value="generate_multiple_choice" />
-  <input type="hidden" name="message_history" value="[]" />
 
   <p data-form-error role="alert" class="hidden text-xs font-medium text-red-600"></p>
 
