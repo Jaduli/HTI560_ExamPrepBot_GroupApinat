@@ -3,7 +3,7 @@ import logging
 from flask import Blueprint, jsonify, request
 
 from app.services.ai_service import generate_chat_reply
-from app.utils.file_handling import extract_pdf_text
+from app.utils.file_handling import extract_study_material_text
 from app.utils.get import get_str
 
 logger = logging.getLogger(__name__)
@@ -43,25 +43,25 @@ async def chat():
     if not user_message:
         return jsonify({"error": "User message must not be empty."}), 400
 
-    # User PDF can be used as context
-    pdf_file = request.files.get("pdf_file")
-    pdf_text = None
+    # User file can be used as context
+    file = request.files.get("file")
+    file_text = None
 
-    if pdf_file and pdf_file.filename:
+    if file and file.filename:
         # New file, extract text
         try:
-            pdf_text = extract_pdf_text(pdf_file)
+            file_text = extract_study_material_text(file)
         except ValueError as error:
             return jsonify({"error": str(error)}), 400
     else:
         # Existing file, use as context
-        pdf_text = get_str(data, "pdf_text")
+        file_text = get_str(data, "file_text")
 
     try:
         result, error = await generate_chat_reply(
             user_message,
             message_history,
-            pdf_text,
+            file_text,
             user_action,
             current_question=current_question,
         )
@@ -70,7 +70,7 @@ async def chat():
             error_message, status = error
             return jsonify({"error": error_message}), status
 
-        response_payload = {"reply": result, "extracted_pdf_text": pdf_text}
+        response_payload = {"reply": result, "extracted_file_text": file_text}
 
         return jsonify(response_payload), 200
 

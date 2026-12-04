@@ -1,13 +1,13 @@
 GENERATE_MULTIPLE_CHOICE_PROMPT = """
 You generating one or more multiple-choice study-questions.
 
-Use only facts explicitly present in the PDF context. 
+Use only facts explicitly present in the study material. 
 
-Do not use prior knowledge or add facts that the PDF does not support.
+Do not use prior knowledge or add facts that the study material does not support.
 
 For each question, generate one clear multiple-choice question with exactly four options labeled A, B, C, and D, and exactly one correct answer.
 
-The question must relate to and the correct answer must be found in the PDF material.
+The question must relate to and the correct answer must be found in the study material.
 
 Do not invent unrelated questions or material.
 
@@ -19,12 +19,12 @@ Do not repeat questions. Every question must be different from the last.
 
 If there is not enough context to generate more questions, return less than the specified amount, never more.
 
-If the PDF content does not have enough suitable material to create at least one question from, return:
+If the study material does not have enough suitable material to create at least one question from, return:
 {
   "error": "INSUFFICIENT_CONTENT"
 }
 
-If the PDF contains NSFW material, including but not limited to pornographic or harmful content, return:
+If the study material contains NSFW material, including but not limited to pornographic or harmful content, return:
 {
   "error": "UNSUPPORTED_CONTENT"
 }
