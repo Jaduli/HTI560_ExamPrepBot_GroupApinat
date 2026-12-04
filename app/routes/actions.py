@@ -2,7 +2,7 @@ import logging
 from flask import Blueprint, jsonify, render_template, request
 
 from app.services.ai_service import generate_questions as generate_question_response
-from app.utils.file_handling import extract_pdf_text
+from app.utils.file_handling import extract_study_material_text
 from app.utils.get import get_str
 
 logger = logging.getLogger(__name__)
@@ -30,14 +30,14 @@ async def generate_questions():
     pdf_file = request.files.get("pdf_file")
     if pdf_file and pdf_file.filename:
         try:
-            pdf_text = extract_pdf_text(pdf_file)
+            pdf_text = extract_study_material_text(pdf_file)
         except ValueError as error:
             return jsonify({"error": str(error)}), 400
 
     if not question_type:
         return jsonify({"error": "Question type must not be empty."}), 400
     if not pdf_text:
-        return jsonify({"error": "PDF material is required."}), 400
+        return jsonify({"error": "Study material (PDF or PowerPoint) is required."}), 400
 
     try:
         result, error = await generate_question_response(

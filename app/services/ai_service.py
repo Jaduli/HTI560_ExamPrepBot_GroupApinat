@@ -19,6 +19,10 @@ from app.utils.get import get_str, get_content_json
 
 
 MAX_RETURN_TOKENS = 1000
+# Question generation returns up to 5 questions in one reply. Reasoning models
+# (such as gpt-oss) also spend part of this limit on hidden reasoning, so a
+# lower limit cuts the JSON off.
+MAX_QUESTION_RETURN_TOKENS = 4000
 MAX_CONTENT_LENGTH = 40000
 MAX_HISTORY_MESSAGES = 20
 USER_ACTIONS = ["setup_assistant"]
@@ -43,7 +47,7 @@ def _get_ai_config():
     )
 
 
-async def _run_inference(system_prompt, messages):
+async def _run_inference(system_prompt, messages, max_tokens=MAX_RETURN_TOKENS):
     context = LLMContext(messages=messages)
     api_provider, api_key, ai_model = _get_ai_config()
 
@@ -86,7 +90,7 @@ async def _run_inference(system_prompt, messages):
         return None, ("Error: Invalid API provider. Check .env for available providers.", 500)
 
     # Call AI with context
-    result = await llm.run_inference(context, max_tokens=MAX_RETURN_TOKENS)
+    result = await llm.run_inference(context, max_tokens=max_tokens)
 
     if not result:
         return None, ("Error: AI returned an empty response.", 502)
@@ -126,7 +130,7 @@ async def generate_chat_reply(
     if pdf_text:
         messages.append({
             "role": "user",
-            "content": f"Reference PDF context (use as material):\n{pdf_text}",
+            "content": f"Reference study material (use as material):\n{pdf_text}",
         })
 
     # Add active question context so the tutor can give targeted hints/explanations
@@ -165,13 +169,13 @@ async def generate_questions(pdf_text, question_type, number_of_questions):
     if question_type not in QUESTION_TYPES:
         return None, (f"Error: Unsupported question type: {question_type}.", 400)
     if not pdf_text:
-        return None, ("Error: PDF material is required.", 400)
+        return None, ("Error: Study material is required.", 400)
     if not (0 < number_of_questions <= 5):
         return None, ("Error: Invalid question amount. Range must be between 1 and 5.", 400)
 
     messages = [{
         "role": "user",
-        "content": f"Reference PDF context (use as material):\n{pdf_text}",
+        "content": f"Reference study material (use as material):\n{pdf_text}",
     }]
     if sum(len(message["content"]) for message in messages) > MAX_CONTENT_LENGTH:
         return None, ("Error: Content too long.", 413)
@@ -188,7 +192,8 @@ async def generate_questions(pdf_text, question_type, number_of_questions):
 
     result, error = await _run_inference(
         get_question_prompt(question_type),
-        messages
+        messages,
+        max_tokens=MAX_QUESTION_RETURN_TOKENS,
     )
     if error:
         return None, error

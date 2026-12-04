@@ -36,9 +36,9 @@
       <input
         type="file"
         name="pdf_file"
-        accept="application/pdf,.pdf"
+        accept="application/pdf,.pdf,application/vnd.openxmlformats-officedocument.presentationml.presentation,.pptx"
         required
-        aria-label="Upload PDF study material"
+        aria-label="Upload PDF or PowerPoint study material"
         data-pdf-input
         class="absolute inset-0 z-10 w-full h-full opacity-0 cursor-pointer"
       />
@@ -61,10 +61,10 @@
           </svg>
         </div>
         <p class="text-sm font-semibold text-gray-900">Click to upload or drag and drop</p>
-        <p class="text-xs text-gray-500 mt-1">PDF files up to 10MB</p>
+        <p class="text-xs text-gray-500 mt-1">PDF or PowerPoint (.pptx) files up to 10MB</p>
       </div>
 
-      <!-- Selected File State (hidden until a valid PDF is chosen) -->
+      <!-- Selected File State (hidden until a valid PDF or PowerPoint file is chosen) -->
       <div data-pdf-selected class="hidden items-center justify-between gap-4">
         <div class="flex items-center gap-3 min-w-0 pointer-events-none">
           <div
@@ -97,7 +97,7 @@
           <button
             type="button"
             data-pdf-remove
-            aria-label="Remove selected PDF"
+            aria-label="Remove selected file"
             class="text-xs font-medium text-red-600 bg-white border border-gray-300 hover:bg-red-50 hover:border-red-200 px-3 py-1.5 rounded-lg transition-colors"
           >
             Remove

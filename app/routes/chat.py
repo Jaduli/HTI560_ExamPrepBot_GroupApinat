@@ -3,7 +3,7 @@ import logging
 from flask import Blueprint, jsonify, request
 
 from app.services.ai_service import generate_chat_reply
-from app.utils.file_handling import extract_pdf_text
+from app.utils.file_handling import extract_study_material_text
 from app.utils.get import get_str
 
 logger = logging.getLogger(__name__)
@@ -50,7 +50,7 @@ async def chat():
     if pdf_file and pdf_file.filename:
         # New file, extract text
         try:
-            pdf_text = extract_pdf_text(pdf_file)
+            pdf_text = extract_study_material_text(pdf_file)
         except ValueError as error:
             return jsonify({"error": str(error)}), 400
     else:

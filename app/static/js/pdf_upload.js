@@ -9,27 +9,37 @@ function formatFileSize(bytes) {
   return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
 }
 
+const PPTX_MIME = 'application/vnd.openxmlformats-officedocument.presentationml.presentation';
+
 /**
- * Validates that a file is a non-empty PDF within the 10 MB limit.
+ * Validates that a file is a non-empty PDF or PowerPoint (.pptx) file within the 10 MB limit.
  */
 function validatePdfFile(file) {
   if (!file) {
     return { valid: false, message: 'No file selected.' };
   }
 
-  const isPdfMime = file.type === 'application/pdf';
-  const isPdfExt = file.name.toLowerCase().endsWith('.pdf');
+  const name = file.name.toLowerCase();
+  const isPdf = file.type === 'application/pdf' || name.endsWith('.pdf');
+  const isPptx = file.type === PPTX_MIME || name.endsWith('.pptx');
 
-  if (!isPdfMime && !isPdfExt) {
-    return { valid: false, message: 'Please select a valid PDF file (.pdf).' };
+  if (name.endsWith('.ppt')) {
+    return {
+      valid: false,
+      message: 'Old PowerPoint files (.ppt) are not supported. Save the file as .pptx and try again.',
+    };
+  }
+
+  if (!isPdf && !isPptx) {
+    return { valid: false, message: 'Please select a PDF (.pdf) or PowerPoint (.pptx) file.' };
   }
 
   if (file.size === 0) {
-    return { valid: false, message: 'The selected PDF file is empty.' };
+    return { valid: false, message: 'The selected file is empty.' };
   }
 
   if (file.size > MAX_PDF_BYTES) {
-    return { valid: false, message: 'PDF file must be 10 MB or smaller.' };
+    return { valid: false, message: 'File must be 10 MB or smaller.' };
   }
 
   return { valid: true, message: '' };

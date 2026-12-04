@@ -137,7 +137,7 @@ async function handleSetupFormSubmit(event) {
   const difficulty = form.querySelector('select[name="difficulty"]')?.value || 'medium';
 
   if (!pdfFile && !studySessionState.extractedPdfText) {
-    setFormError(form, 'Please upload a PDF file before continuing.');
+    setFormError(form, 'Please upload a PDF or PowerPoint file before continuing.');
     return;
   }
 
@@ -152,7 +152,7 @@ async function handleSetupFormSubmit(event) {
             pdfFile,
           })
         : await submitToChatApi({
-            message: `Generate a ${difficulty} ${format.replace('_', ' ')} practice question (${numQuestions} question session) based on the uploaded PDF.`,
+            message: `Generate a ${difficulty} ${format.replace('_', ' ')} practice question (${numQuestions} question session) based on the uploaded study material.`,
             pdfFile,
             userAction: '',
           });

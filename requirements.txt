@@ -5,3 +5,4 @@ python-dotenv
 pipecat-ai[openai]
 pipecat-ai[deepseek]
 pypdf
+python-pptx
