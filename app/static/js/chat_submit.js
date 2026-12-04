@@ -15,8 +15,8 @@ const studySessionState = {
  * - message (required non-empty string)
  * - user_action (optional string: "" or "setup_assistant")
  * - message_history (required valid JSON array string, e.g. "[]")
- * - pdf_file (optional File object)
- * - pdf_text (optional string fallback if pdf_file is omitted)
+ * - file (optional File object)
+ * - file_text (optional string fallback if file is omitted)
  */
 async function submitToChatApi({
   message,
@@ -32,9 +32,9 @@ async function submitToChatApi({
   formData.append('message_history', JSON.stringify(messageHistory));
 
   if (pdfFile instanceof File && pdfFile.size > 0) {
-    formData.append('pdf_file', pdfFile);
+    formData.append('file', pdfFile);
   } else if (pdfText) {
-    formData.append('pdf_text', pdfText);
+    formData.append('file_text', pdfText);
   }
 
   // Include active question context for standard tutor chat turns
@@ -54,8 +54,8 @@ async function submitToChatApi({
   }
 
   // Persist extracted PDF text so follow-up messages don't need to re-upload the PDF
-  if (data.extracted_pdf_text) {
-    studySessionState.extractedPdfText = data.extracted_pdf_text;
+  if (data.extracted_file_text) {
+    studySessionState.extractedPdfText = data.extracted_file_text;
   }
 
   return data;
@@ -72,9 +72,9 @@ async function submitToQuestionApi({
   formData.append('number_of_questions', String(numberOfQuestions));
 
   if (pdfFile instanceof File && pdfFile.size > 0) {
-    formData.append('pdf_file', pdfFile);
+    formData.append('file', pdfFile);
   } else if (pdfText) {
-    formData.append('pdf_text', pdfText);
+    formData.append('file_text', pdfText);
   }
 
   const response = await fetch('/api/generate_questions', {
@@ -87,8 +87,8 @@ async function submitToQuestionApi({
     throw new Error(data.error || `Request failed with status ${response.status}`);
   }
 
-  if (data.extracted_pdf_text) {
-    studySessionState.extractedPdfText = data.extracted_pdf_text;
+  if (data.extracted_file_text) {
+    studySessionState.extractedPdfText = data.extracted_file_text;
   }
 
   return data;

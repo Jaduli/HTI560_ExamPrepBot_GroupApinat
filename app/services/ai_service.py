@@ -100,13 +100,13 @@ async def _run_inference(system_prompt, messages, max_tokens=MAX_RETURN_TOKENS):
 async def generate_chat_reply(
     content,
     message_history=None,
-    pdf_text=None,
+    file_text=None,
     user_action=None,
     current_question=None,
 ):
     """
     Calls AI API using Pipecat.
-    Uses content (user message), message history, PDF file text, and
+    Uses content (user message), message history, file text, and
     possible user action in generating response.
     """
     messages = []
@@ -127,10 +127,10 @@ async def generate_chat_reply(
         ), 400
 
     # Add PDF as context
-    if pdf_text:
+    if file_text:
         messages.append({
             "role": "user",
-            "content": f"Reference study material (use as material):\n{pdf_text}",
+            "content": f"Reference study material (use as material):\n{file_text}",
         })
 
     # Add active question context so the tutor can give targeted hints/explanations
@@ -162,20 +162,20 @@ async def generate_chat_reply(
     return result, None
 
 
-async def generate_questions(pdf_text, question_type, number_of_questions):
+async def generate_questions(file_text, question_type, number_of_questions):
     """
-    Generates a numeber of questions using the supplied PDF text and question type.
+    Generates a numeber of questions using the supplied file content and question type.
     """
     if question_type not in QUESTION_TYPES:
         return None, (f"Error: Unsupported question type: {question_type}.", 400)
-    if not pdf_text:
+    if not file_text:
         return None, ("Error: Study material is required.", 400)
     if not (0 < number_of_questions <= 5):
         return None, ("Error: Invalid question amount. Range must be between 1 and 5.", 400)
 
     messages = [{
         "role": "user",
-        "content": f"Reference study material (use as material):\n{pdf_text}",
+        "content": f"Reference study material (use as material):\n{file_text}",
     }]
     if sum(len(message["content"]) for message in messages) > MAX_CONTENT_LENGTH:
         return None, ("Error: Content too long.", 413)

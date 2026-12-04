@@ -17,7 +17,7 @@ async def generate_questions():
 
     try:
         question_type = get_str(data, "question_type")
-        pdf_text = get_str(data, "pdf_text")
+        file_text = get_str(data, "file_text")
         raw_number_of_questions = get_str(data, "number_of_questions")
     except TypeError as error:
         return jsonify({"error": str(error)}), 400
@@ -27,21 +27,21 @@ async def generate_questions():
     except ValueError:
         return jsonify({"error": "Number of questions must be an integer."}), 400
 
-    pdf_file = request.files.get("pdf_file")
-    if pdf_file and pdf_file.filename:
+    file = request.files.get("file")
+    if file and file.filename:
         try:
-            pdf_text = extract_study_material_text(pdf_file)
+            file_text = extract_study_material_text(file)
         except ValueError as error:
             return jsonify({"error": str(error)}), 400
 
     if not question_type:
         return jsonify({"error": "Question type must not be empty."}), 400
-    if not pdf_text:
+    if not file_text:
         return jsonify({"error": "Study material (PDF or PowerPoint) is required."}), 400
 
     try:
         result, error = await generate_question_response(
-            pdf_text,
+            file_text,
             question_type,
             number_of_questions,
         )
@@ -51,7 +51,7 @@ async def generate_questions():
 
         response_payload = {
             "reply": result,
-            "extracted_pdf_text": pdf_text,
+            "extracted_file_text": file_text,
         }
         if question_type == "multiple_choice":
             response_payload["html"] = render_template(
