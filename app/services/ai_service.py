@@ -18,7 +18,7 @@ from app.prompts.default import DEFAULT_SYSTEM_PROMPT
 from app.utils.get import get_str, get_content_json
 
 
-MAX_RETURN_TOKENS = 1000
+MAX_RETURN_TOKENS = 2000
 MAX_CONTENT_LENGTH = 40000
 MAX_HISTORY_MESSAGES = 20
 USER_ACTIONS = ["setup_assistant"]
