@@ -1,12 +1,35 @@
 import logging
 from flask import Blueprint, jsonify, render_template, request
+import json
 
 from app.services.ai_service import generate_questions as generate_question_response
 from app.utils.file_handling import extract_study_material_text
 from app.utils.get import get_str
+from app.utils.text_processing import (
+    clean_study_text,
+    chunk_text,
+    select_representative_chunks,
+)
 
 logger = logging.getLogger(__name__)
 actions_bp = Blueprint("actions", __name__)
+
+MAX_PREVIOUS_STEMS = 25
+
+
+def _extract_question_stems(questions) -> list[str]:
+    """Extract only the question text so deduplication uses minimal tokens."""
+    stems: list[str] = []
+    if not isinstance(questions, list):
+        return stems
+    for item in questions:
+        if isinstance(item, dict):
+            stem = item.get("question") or item.get("prompt") or item.get("statement")
+            if isinstance(stem, str) and stem.strip():
+                stems.append(stem.strip())
+        elif isinstance(item, str) and item.strip():
+            stems.append(item.strip())
+    return stems
 
 
 @actions_bp.post("/api/generate_questions")
@@ -18,14 +41,24 @@ async def generate_questions():
     try:
         question_type = get_str(data, "question_type")
         file_text = get_str(data, "file_text")
-        raw_number_of_questions = get_str(data, "number_of_questions")
+        difficulty = get_str(data, "difficulty") or "medium"
+
+        raw_previous = get_str(data, "previous_questions")
+        previous_stems: list[str] = []
+        if raw_previous:
+            try:
+                parsed = json.loads(raw_previous)
+                if isinstance(parsed, list):
+                    previous_stems = [q.strip() for q in parsed if isinstance(q, str) and q.strip()]
+            except ValueError:
+                pass
+
+        try:
+            chunk_offset = max(0, int(get_str(data, "chunk_offset") or 0))
+        except ValueError:
+            chunk_offset = 0
     except TypeError as error:
         return jsonify({"error": str(error)}), 400
-
-    try:
-        number_of_questions = int(raw_number_of_questions)
-    except ValueError:
-        return jsonify({"error": "Number of questions must be an integer."}), 400
 
     file = request.files.get("file")
     if file and file.filename:
@@ -39,24 +72,70 @@ async def generate_questions():
     if not file_text:
         return jsonify({"error": "Study material (PDF or PowerPoint) is required."}), 400
 
+    cleaned_text = clean_study_text(file_text)
+    if not cleaned_text:
+        return jsonify({"error": "No readable study content was found in the file."}), 400
+
+    all_chunks = chunk_text(cleaned_text)
+    if all_chunks:
+        start = chunk_offset % len(all_chunks)
+        rotated_chunks = all_chunks[start:] + all_chunks[:start]
+        selected_chunks = select_representative_chunks(rotated_chunks)
+    else:
+        selected_chunks = []
+
     try:
-        result, error = await generate_question_response(
-            file_text,
-            question_type,
-            number_of_questions,
-        )
-        if error:
-            error_message, status = error
-            return jsonify({"error": error_message}), status
+        all_questions: list = []
+        previous_stems: list[str] = []
+        chunks_processed = 0
+
+        for chunk in selected_chunks:
+            result, error = await generate_question_response(
+                chunk,
+                question_type,
+                difficulty=difficulty,
+                previous_questions=previous_stems[-MAX_PREVIOUS_STEMS:],
+            )
+            print(result)
+
+            if error:
+                error_message, status = error
+                # If we hit a rate limit after already generating some questions,
+                # return what we have instead of failing the whole quiz.
+                if status == 429 and all_questions:
+                    logger.warning(
+                        "Hit rate limit after %d/%d chunks; returning partial quiz.",
+                        chunks_processed,
+                        len(selected_chunks),
+                    )
+                    break
+                return jsonify({"error": error_message}), status
+
+            chunks_processed += 1
+            if isinstance(result, list):
+                all_questions.extend(result)
+                previous_stems.extend(_extract_question_stems(result))
+            elif result:
+                all_questions.append(result)
+
+        if not all_questions:
+            return jsonify({"error": "Could not generate questions from this material."}), 500
+
+        for idx, item in enumerate(all_questions, start=1):
+            if isinstance(item, dict):
+                item["id"] = idx
 
         response_payload = {
-            "reply": result,
-            "extracted_file_text": file_text,
+            "reply": all_questions,
+            "extracted_file_text": cleaned_text,
+            "chunks_processed": chunks_processed,
+            "total_chunks": len(all_chunks),
+            "next_chunk_offset": (chunk_offset + chunks_processed) % len(all_chunks) if all_chunks else 0,
         }
         if question_type == "multiple_choice":
             response_payload["html"] = render_template(
                 "partials/question_multiple_choice.html",
-                questions=result,
+                questions=all_questions,
             )
         return jsonify(response_payload), 200
     except Exception:

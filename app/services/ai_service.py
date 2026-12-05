@@ -1,5 +1,6 @@
 import os
 import json
+import logging
 from flask import current_app
 
 from pipecat.processors.aggregators.llm_context import LLMContext
@@ -17,16 +18,17 @@ from app.prompts.default import DEFAULT_SYSTEM_PROMPT
 
 from app.utils.get import get_str, get_content_json
 
+logger = logging.getLogger(__name__)
 
 MAX_RETURN_TOKENS = 1000
-# Question generation returns up to 5 questions in one reply. Reasoning models
-# (such as gpt-oss) also spend part of this limit on hidden reasoning, so a
-# lower limit cuts the JSON off.
+# Reasoning models (such as gpt-oss) spend part of this budget on hidden
+# reasoning, so a lower limit can truncate the returned JSON.
 MAX_QUESTION_RETURN_TOKENS = 4000
 MAX_CONTENT_LENGTH = 40000
 MAX_HISTORY_MESSAGES = 20
 USER_ACTIONS = ["setup_assistant"]
 QUESTION_TYPES = ["multiple_choice"]
+DIFFICULTY_LEVELS = {"easy", "medium", "hard"}
 
 INSUFFICIENT_CONTENT_ERROR = "Error: User material does not contain sufficient content for question creation."
 UNSUPPORTED_CONTENT_ERROR = "Error: User material contains unsupported or harmful material and cannot be used for question creation."
@@ -55,8 +57,8 @@ async def _run_inference(system_prompt, messages, max_tokens=MAX_RETURN_TOKENS):
         return None, ("Error: API_KEY is missing.", 500)
 
     # Debug: print content sent to message generation
-    print("{--SYSTEM--}\n", system_prompt, "\n\n{--MESSAGES--}\n")
-    print(json.dumps(context.messages, ensure_ascii=False, indent=2))
+    #print("{--SYSTEM--}\n", system_prompt, "\n\n{--MESSAGES--}\n")
+    #print(json.dumps(context.messages, ensure_ascii=False, indent=2))
 
     llm = None
     # Fetch Pipecat LLM service based on API provider
@@ -90,7 +92,14 @@ async def _run_inference(system_prompt, messages, max_tokens=MAX_RETURN_TOKENS):
         return None, ("Error: Invalid API provider. Check .env for available providers.", 500)
 
     # Call AI with context
-    result = await llm.run_inference(context, max_tokens=max_tokens)
+    try:
+        result = await llm.run_inference(context, max_tokens=max_tokens)
+    except Exception as exc:
+        status_code = getattr(exc, "status_code", None)
+        if status_code == 429 or "429" in str(exc) or "rate_limit" in str(exc).lower():
+            logger.warning("AI provider rate limit reached: %s", exc)
+            return None, ("Error: AI rate limit reached. Please wait a moment and try again.", 429)
+        raise
 
     if not result:
         return None, ("Error: AI returned an empty response.", 502)
@@ -123,8 +132,9 @@ async def generate_chat_reply(
     # Ensure history length does not exceed limit
     if message_history and len(message_history) > MAX_HISTORY_MESSAGES:
         return None, (
-            f"Error: Message history must contain at most {MAX_HISTORY_MESSAGES} messages."
-        ), 400
+            f"Error: Message history must contain at most {MAX_HISTORY_MESSAGES} messages.",
+            400,
+        )
 
     # Add PDF as context
     if file_text:
@@ -162,39 +172,61 @@ async def generate_chat_reply(
     return result, None
 
 
-async def generate_questions(file_text, question_type, number_of_questions):
+async def generate_questions(
+    file_text,
+    question_type,
+    difficulty="medium",
+    previous_questions=None,
+):
     """
-    Generates a numeber of questions using the supplied file content and question type.
+    Generates study questions from a chunk of cleaned study material.
+    The AI chooses an appropriate number of questions for the chunk while
+    avoiding repetition against `previous_questions`.
     """
     if question_type not in QUESTION_TYPES:
         return None, (f"Error: Unsupported question type: {question_type}.", 400)
     if not file_text:
         return None, ("Error: Study material is required.", 400)
-    if not (0 < number_of_questions <= 5):
-        return None, ("Error: Invalid question amount. Range must be between 1 and 5.", 400)
 
-    messages = [{
-        "role": "user",
-        "content": f"Reference study material (use as material):\n{file_text}",
-    }]
+    normalized_difficulty = (difficulty or "medium").strip().lower()
+    if normalized_difficulty not in DIFFICULTY_LEVELS:
+        normalized_difficulty = "medium"
+
+    dedup_instruction = ""
+    if previous_questions:
+        bullet_list = "\n".join(f"- {q}" for q in previous_questions if isinstance(q, str) and q.strip())
+        if bullet_list:
+            dedup_instruction = (
+                "\n\nAlready generated questions (DO NOT repeat, reword, or test the exact same fact):\n"
+                f"{bullet_list}"
+            )
+
+    messages = [
+        {
+            "role": "user",
+            "content": f"Reference study material (use as material):\n{file_text}",
+        },
+        {
+            "role": "user",
+            "content": (
+                f"Difficulty level: {normalized_difficulty}.\n"
+                "Decide how many distinct, high-value questions this excerpt genuinely supports "
+                "(typically 2 to 5 questions; skip filler or redundant facts). "
+                "Each question must be unique."
+                f"{dedup_instruction}"
+            ),
+        },
+    ]
+
     if sum(len(message["content"]) for message in messages) > MAX_CONTENT_LENGTH:
         return None, ("Error: Content too long.", 413)
-
-    messages.append({
-        "role": "user",
-        "content": (
-            f"Generate {number_of_questions} questions, each unique from the previous questions."
-            f" If there is not enough context to generate {number_of_questions} questions,"
-            " generate less."
-        ),
-    })
-
 
     result, error = await _run_inference(
         get_question_prompt(question_type),
         messages,
         max_tokens=MAX_QUESTION_RETURN_TOKENS,
     )
+    print(result)
     if error:
         return None, error
 
@@ -204,6 +236,7 @@ async def generate_questions(file_text, question_type, number_of_questions):
             return None, (error, 502)
 
     return result, None
+
 
 def get_question_prompt(question_type: str) -> str:
     if question_type == "multiple_choice":
