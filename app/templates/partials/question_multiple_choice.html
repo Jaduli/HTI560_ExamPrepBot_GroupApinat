@@ -1,9 +1,14 @@
 {% for q in questions %}
   <form data-answer-form data-question-index="{{ loop.index0 }}" class="space-y-6">
     <div>
-      <span class="text-xs font-semibold uppercase tracking-wider text-gray-500"
-        >Multiple choice</span
-      >
+      <div class="flex items-center justify-between">
+        <span class="text-xs font-semibold uppercase tracking-wider text-gray-500"
+          >Multiple choice</span
+        >
+        <span class="text-xs font-medium text-gray-500"
+          >{{ loop.index }} of {{ loop.length }}</span
+        >
+      </div>
       <h2 class="text-xl font-bold text-gray-900 mt-2">{{ q.question }}</h2>
       <p class="text-xs text-gray-500 mt-1">Choose one answer.</p>
     </div>
