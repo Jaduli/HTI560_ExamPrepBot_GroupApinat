@@ -105,6 +105,7 @@ async function submitToQuestionApi({
 function setFormLoading(form, isLoading) {
   const submitBtn = form.querySelector('[data-submit-btn]');
   const spinner = form.querySelector('[data-submit-spinner]');
+  const loadingMessage = form.querySelector('[data-submit-loading-message]');
 
   if (submitBtn) {
     submitBtn.disabled = isLoading;
@@ -113,6 +114,9 @@ function setFormLoading(form, isLoading) {
   }
   if (spinner) {
     spinner.classList.toggle('hidden', !isLoading);
+  }
+  if (loadingMessage) {
+    loadingMessage.classList.toggle('hidden', !isLoading);
   }
 }
 
