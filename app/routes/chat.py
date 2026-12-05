@@ -14,8 +14,8 @@ chat_bp = Blueprint("chat", __name__)
 async def chat():
     """
     Handles chat requests by processing user messages, message history,
-    and uploaded PDF files. Validates the input, generates an AI response,
-    and returns the reply along with any extracted PDF text.
+    and uploaded study material. Validates the input, generates an AI response,
+    and returns the reply along with any extracted study text.
 
     Returns 400 if user data is invalid,
     413 (Content Too Large) in case context exceeds limit,

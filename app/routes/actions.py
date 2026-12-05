@@ -86,7 +86,6 @@ async def generate_questions():
 
     try:
         all_questions: list = []
-        previous_stems: list[str] = []
         chunks_processed = 0
 
         for chunk in selected_chunks:
@@ -96,7 +95,6 @@ async def generate_questions():
                 difficulty=difficulty,
                 previous_questions=previous_stems[-MAX_PREVIOUS_STEMS:],
             )
-            print(result)
 
             if error:
                 error_message, status = error
@@ -130,7 +128,7 @@ async def generate_questions():
             "extracted_file_text": cleaned_text,
             "chunks_processed": chunks_processed,
             "total_chunks": len(all_chunks),
-            "next_chunk_offset": (chunk_offset + chunks_processed) % len(all_chunks) if all_chunks else 0,
+            "next_chunk_offset": (chunk_offset + 1) % len(all_chunks) if all_chunks else 0,
         }
         if question_type == "multiple_choice":
             response_payload["html"] = render_template(

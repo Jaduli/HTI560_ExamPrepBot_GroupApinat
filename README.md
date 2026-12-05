@@ -1,6 +1,6 @@
 # Study Partner - AI Practice Assistant
 
-A dynamic, web-based study tool that generates practice quizzes directly from your PDF notes using an AI language model. Built with a lightweight **Flask** backend, **HTMX** for smooth interactive UI, and **Tailwind CSS** for modern styling.
+A dynamic, web-based study tool that generates practice quizzes directly from your PDF or PowerPoint (.pptx) study material using an AI language model. Built with a lightweight **Flask** backend, **HTMX** for smooth interactive UI, and **Tailwind CSS** for modern styling.
 
 ## Prerequisites
 
@@ -78,7 +78,7 @@ python run.py
 
 ## Project Structure
 
-- `app/routes/` - HTTP endpoints (`GET /` and `POST /api/chat`)
-- `app/services/` - AI client and PDF extraction logic
+- `app/routes/` - HTTP endpoints (`GET /`, `POST /api/chat`, and `POST /api/generate_questions`)
+- `app/services/` - AI client and PDF/PowerPoint text extraction logic
 - `app/templates/` - Jinja HTML templates (and HTMX partials)
-- `app/static/js/` - Client-side interactivity (PDF upload & chat state)
+- `app/static/js/` - Client-side interactivity (file upload & chat state)

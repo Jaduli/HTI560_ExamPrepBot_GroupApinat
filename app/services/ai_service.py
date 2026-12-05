@@ -56,10 +56,6 @@ async def _run_inference(system_prompt, messages, max_tokens=MAX_RETURN_TOKENS):
     if not api_key:
         return None, ("Error: API_KEY is missing.", 500)
 
-    # Debug: print content sent to message generation
-    #print("{--SYSTEM--}\n", system_prompt, "\n\n{--MESSAGES--}\n")
-    #print(json.dumps(context.messages, ensure_ascii=False, indent=2))
-
     llm = None
     # Fetch Pipecat LLM service based on API provider
     match api_provider:
@@ -136,7 +132,7 @@ async def generate_chat_reply(
             400,
         )
 
-    # Add PDF as context
+    # Add study material as context
     if file_text:
         messages.append({
             "role": "user",
@@ -226,9 +222,10 @@ async def generate_questions(
         messages,
         max_tokens=MAX_QUESTION_RETURN_TOKENS,
     )
-    print(result)
     if error:
         return None, error
+
+    print(result)
 
     if question_type == "multiple_choice":
         result, error = validate_multiple_choice(result)
