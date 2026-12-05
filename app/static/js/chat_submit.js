@@ -288,11 +288,6 @@ function renderGeneratedQuestion(htmlString) {
   const target = document.getElementById('setup-form-container');
   if (!target || !htmlString) return;
 
-  // Cache the original setup form markup once so "Return to beginning" can restore it
-  if (!studySessionState.initialSetupHtml) {
-    studySessionState.initialSetupHtml = target.innerHTML;
-  }
-
   target.innerHTML = htmlString;
   resetChatForQuestion();
 
@@ -614,6 +609,11 @@ function escapeHtml(str) {
 }
 
 document.addEventListener('DOMContentLoaded', () => {
+  const setupContainer = document.getElementById('setup-form-container');
+  if (setupContainer) {
+    studySessionState.initialSetupHtml = setupContainer.innerHTML;
+  }
+
   const setupForm = document.querySelector('[data-setup-form]');
   if (setupForm) {
     setupForm.addEventListener('submit', handleSetupFormSubmit);
