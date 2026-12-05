@@ -41,7 +41,9 @@ async def generate_questions():
     try:
         question_type = get_str(data, "question_type")
         file_text = get_str(data, "file_text")
-        difficulty = get_str(data, "difficulty") or "medium"
+        challenge_level = (
+            get_str(data, "challenge_level") or get_str(data, "difficulty") or "medium"
+        )
 
         raw_previous = get_str(data, "previous_questions")
         previous_stems: list[str] = []
@@ -92,7 +94,7 @@ async def generate_questions():
             result, error = await generate_question_response(
                 chunk,
                 question_type,
-                difficulty=difficulty,
+                challenge_level=challenge_level,
                 previous_questions=previous_stems[-MAX_PREVIOUS_STEMS:],
             )
 

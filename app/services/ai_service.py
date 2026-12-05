@@ -28,7 +28,22 @@ MAX_CONTENT_LENGTH = 40000
 MAX_HISTORY_MESSAGES = 20
 USER_ACTIONS = ["setup_assistant"]
 QUESTION_TYPES = ["multiple_choice"]
-DIFFICULTY_LEVELS = {"easy", "medium", "hard"}
+CHALLENGE_LEVELS = {"easy", "medium", "hard"}
+CHALLENGE_LEVEL_GUIDANCE = {
+    "easy": (
+        "Test recall of one clearly stated fact, requiring one reasoning step. "
+        "Use clear, concise options."
+    ),
+    "medium": (
+        "Test explanation or comparison of related ideas explicitly covered in the material. "
+        "Require a connection or a small number of reasoning steps."
+    ),
+    "hard": (
+        "Connect multiple supported ideas or apply a principle explicitly taught in the material "
+        "to a new scenario, requiring multiple reasoning steps. Use plausible distractors based "
+        "on likely confusions in the material."
+    ),
+}
 
 INSUFFICIENT_CONTENT_ERROR = "Error: User material does not contain sufficient content for question creation."
 UNSUPPORTED_CONTENT_ERROR = "Error: User material contains unsupported or harmful material and cannot be used for question creation."
@@ -171,7 +186,7 @@ async def generate_chat_reply(
 async def generate_questions(
     file_text,
     question_type,
-    difficulty="medium",
+    challenge_level="medium",
     previous_questions=None,
 ):
     """
@@ -184,9 +199,9 @@ async def generate_questions(
     if not file_text:
         return None, ("Error: Study material is required.", 400)
 
-    normalized_difficulty = (difficulty or "medium").strip().lower()
-    if normalized_difficulty not in DIFFICULTY_LEVELS:
-        normalized_difficulty = "medium"
+    normalized_challenge_level = (challenge_level or "medium").strip().lower()
+    if normalized_challenge_level not in CHALLENGE_LEVELS:
+        normalized_challenge_level = "medium"
 
     dedup_instruction = ""
     if previous_questions:
@@ -205,7 +220,12 @@ async def generate_questions(
         {
             "role": "user",
             "content": (
-                f"Difficulty level: {normalized_difficulty}.\n"
+                f"Challenge level: {normalized_challenge_level}.\n"
+                f"{CHALLENGE_LEVEL_GUIDANCE[normalized_challenge_level]}\n"
+                "Challenge should come from the reasoning required, not obscure facts, confusing "
+                "wording, or trick answers. Keep every question and correct answer grounded in the "
+                "study material. If the requested level exceeds what the material supports, create "
+                "a simpler supported question rather than inventing complexity.\n"
                 "Decide how many distinct, high-value questions this excerpt genuinely supports "
                 "(typically 2 to 5 questions; skip filler or redundant facts). "
                 "Each question must be unique."

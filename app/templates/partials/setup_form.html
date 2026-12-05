@@ -159,20 +159,20 @@
     </div>
   </div>
 
-  <!-- Difficulty Setting -->
+  <!-- Challenge Level -->
   <div>
-    <label for="difficulty-select" class="block text-sm font-semibold text-gray-900 mb-2">
-      Difficulty
+    <label for="challenge-level-select" class="block text-sm font-semibold text-gray-900 mb-2">
+      Challenge level
     </label>
     <div class="relative">
       <select
-        id="difficulty-select"
-        name="difficulty"
+        id="challenge-level-select"
+        name="challenge_level"
         class="w-full appearance-none border border-gray-300 rounded-xl p-3 pr-10 text-sm focus:ring-2 focus:ring-gray-900 focus:border-gray-900 outline-none bg-white"
       >
-        <option value="easy">Easy</option>
-        <option value="medium" selected>Medium</option>
-        <option value="hard">Hard</option>
+        <option value="easy">Easy: recall a fact</option>
+        <option value="medium" selected>Medium: explain or compare</option>
+        <option value="hard">Hard: connect ideas or apply a rule</option>
       </select>
       <div
         class="pointer-events-none absolute inset-y-0 right-0 flex items-center px-3 text-gray-500"
@@ -188,7 +188,8 @@
       </div>
     </div>
     <p class="text-xs text-gray-500 mt-2">
-      The number of questions is chosen automatically based on your study material.
+      Choose how much reasoning to practice. Questions stay grounded in your material; if it cannot
+      support this level, the AI will use a simpler supported question.
     </p>
   </div>
 

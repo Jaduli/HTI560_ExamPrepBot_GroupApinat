@@ -5,11 +5,20 @@ const studySessionState = {
   currentQuestion: null,
   questions: [],
   currentQuestionIndex: 0,
-  difficulty: 'medium',
+  challengeLevel: 'medium',
   answerResults: {}, // { [questionIndex]: { question, isCorrect, chosenKey, correctKey } }
   askedQuestions: [], // Question stems already seen in this session
   nextChunkOffset: 0,
   initialSetupHtml: '',
+};
+
+const challengeGuidance = {
+  easy: 'Ask for direct recall of one clearly stated fact, requiring one reasoning step.',
+  medium: 'Ask the student to explain or compare related ideas explicitly covered in the material.',
+  hard: [
+    'Ask the student to connect multiple supported ideas or apply a principle taught in the material',
+    'to a new scenario, requiring multiple reasoning steps.',
+  ].join(' '),
 };
 
 async function submitToChatApi({
@@ -55,7 +64,7 @@ async function submitToChatApi({
 
 async function submitToQuestionApi({
   questionType,
-  difficulty = studySessionState.difficulty,
+  challengeLevel = studySessionState.challengeLevel,
   pdfFile = null,
   pdfText = studySessionState.extractedPdfText,
   previousQuestions = studySessionState.askedQuestions,
@@ -63,7 +72,7 @@ async function submitToQuestionApi({
 }) {
   const formData = new FormData();
   formData.append('question_type', questionType);
-  formData.append('difficulty', difficulty);
+  formData.append('challenge_level', challengeLevel);
   formData.append('chunk_offset', String(chunkOffset));
 
   if (previousQuestions.length > 0) {
@@ -142,14 +151,14 @@ async function handleSetupFormSubmit(event) {
   const fileInput = form.querySelector('[data-pdf-input]');
   const pdfFile = fileInput?.files?.[0] || null;
   const format = form.querySelector('input[name="format"]:checked')?.value || 'multiple_choice';
-  const difficulty = form.querySelector('select[name="difficulty"]')?.value || 'medium';
+  const challengeLevel = form.querySelector('select[name="challenge_level"]')?.value || 'medium';
 
   if (!pdfFile && !studySessionState.extractedPdfText) {
     setFormError(form, 'Please upload a PDF or PowerPoint file before continuing.');
     return;
   }
 
-  studySessionState.difficulty = difficulty;
+  studySessionState.challengeLevel = challengeLevel;
   studySessionState.askedQuestions = [];
   studySessionState.nextChunkOffset = 0;
 
@@ -160,13 +169,19 @@ async function handleSetupFormSubmit(event) {
       format === 'multiple_choice'
         ? await submitToQuestionApi({
             questionType: format,
-            difficulty,
+            challengeLevel,
             pdfFile,
             previousQuestions: [],
             chunkOffset: 0,
           })
         : await submitToChatApi({
-            message: `Generate a ${difficulty} ${format.replace('_', ' ')} practice question based on the uploaded study material.`,
+            message: [
+              `Generate a ${format.replace('_', ' ')} practice question at the ${challengeLevel} challenge level`,
+              'based on the uploaded study material.',
+              challengeGuidance[challengeLevel],
+              'Keep the question clear, use only information supported by the material, and do not make it challenging through trick wording.',
+              'If the material cannot support this level, create a simpler supported question.',
+            ].join(' '),
             pdfFile,
             userAction: '',
           });
@@ -324,7 +339,7 @@ function renderQuizSummary() {
     focusHtml = `
       <div class="rounded-xl border border-emerald-200 bg-emerald-50/60 p-4 text-sm text-emerald-900">
         <p class="font-bold">Great work — you answered every question correctly on the first try.</p>
-        <p class="text-xs mt-1">Try generating a new set of questions or increasing the difficulty to test yourself further.</p>
+        <p class="text-xs mt-1">Try generating a new set of questions or choosing a higher challenge level to test yourself further.</p>
       </div>
     `;
   } else {
@@ -424,7 +439,7 @@ function renderQuizSummary() {
     try {
       const data = await submitToQuestionApi({
         questionType: 'multiple_choice',
-        difficulty: studySessionState.difficulty,
+        challengeLevel: studySessionState.challengeLevel,
         previousQuestions: studySessionState.askedQuestions,
         chunkOffset: studySessionState.nextChunkOffset,
       });

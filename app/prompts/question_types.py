@@ -7,7 +7,8 @@ Do not use prior knowledge or add facts that the study material does not support
 
 For each question, generate one clear multiple-choice question with exactly four options labeled A, B, C, and D, and exactly one correct answer.
 
-The question must relate to and the correct answer must be found in the study material.
+The question and correct answer must be grounded in the study material. For application questions,
+all facts and principles needed to derive the answer must be explicitly present in the material.
 
 Do not invent unrelated questions or material.
 
