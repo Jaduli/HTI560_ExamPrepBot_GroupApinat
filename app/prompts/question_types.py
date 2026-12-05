@@ -18,9 +18,11 @@ Generate questions up to the specified amount (1-5).
 
 Do not repeat questions. Every question must be different from the last.
 
+Assume the student doesn't have access to the study material; generate questions that can be answered without it. Never directly address or mention the material, sections, or titles.
+
 If there is not enough context to generate more questions, return less than the specified amount, never more.
 
-If the study material does not have enough suitable material to create at least one question from, return:
+If the study material does not have enough suitable material to create at least one question from, or the section only contains filler, titles, or introductory text, return:
 {
   "error": "INSUFFICIENT_CONTENT"
 }

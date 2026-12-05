@@ -2,7 +2,10 @@ import logging
 from flask import Blueprint, jsonify, render_template, request
 import json
 
-from app.services.ai_service import generate_questions as generate_question_response
+from app.services.ai_service import (
+    INSUFFICIENT_CONTENT_ERROR,
+    generate_questions as generate_question_response,
+)
 from app.utils.file_handling import extract_study_material_text
 from app.utils.get import get_str
 from app.utils.text_processing import (
@@ -89,6 +92,7 @@ async def generate_questions():
     try:
         all_questions: list = []
         chunks_processed = 0
+        chunks_skipped = 0
 
         for chunk in selected_chunks:
             result, error = await generate_question_response(
@@ -100,6 +104,12 @@ async def generate_questions():
 
             if error:
                 error_message, status = error
+                if error_message == INSUFFICIENT_CONTENT_ERROR:
+                    chunks_processed += 1
+                    chunks_skipped += 1
+                    logger.info("Skipping chunk with insufficient question content.")
+                    continue
+
                 # If we hit a rate limit after already generating some questions,
                 # return what we have instead of failing the whole quiz.
                 if status == 429 and all_questions:
@@ -113,12 +123,19 @@ async def generate_questions():
 
             chunks_processed += 1
             if isinstance(result, list):
+                for item in result:
+                    if isinstance(item, dict):
+                        item["source_material"] = chunk
                 all_questions.extend(result)
                 previous_stems.extend(_extract_question_stems(result))
             elif result:
+                if isinstance(result, dict):
+                    result["source_material"] = chunk
                 all_questions.append(result)
 
         if not all_questions:
+            if selected_chunks and chunks_skipped == len(selected_chunks):
+                return jsonify({"error": INSUFFICIENT_CONTENT_ERROR}), 502
             return jsonify({"error": "Could not generate questions from this material."}), 500
 
         for idx, item in enumerate(all_questions, start=1):

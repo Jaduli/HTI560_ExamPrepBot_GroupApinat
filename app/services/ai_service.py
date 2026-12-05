@@ -227,8 +227,9 @@ async def generate_questions(
                 "study material. If the requested level exceeds what the material supports, create "
                 "a simpler supported question rather than inventing complexity.\n"
                 "Decide how many distinct, high-value questions this excerpt genuinely supports "
-                "(typically 2 to 5 questions; skip filler or redundant facts). "
-                "Each question must be unique."
+                "(1 to 5 questions; skip filler or redundant facts). "
+                "If the given section contains only filler, titles, introduction, or insufficient "
+                "material, return the specified error code. Each question must be unique."
                 f"{dedup_instruction}"
             ),
         },

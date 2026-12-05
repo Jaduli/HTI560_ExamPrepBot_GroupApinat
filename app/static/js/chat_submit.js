@@ -34,14 +34,26 @@ async function submitToChatApi({
   formData.append('user_action', userAction);
   formData.append('message_history', JSON.stringify(messageHistory));
 
-  if (pdfFile instanceof File && pdfFile.size > 0) {
+  const hasQuestionSourceMaterial =
+    !userAction && typeof currentQuestion?.source_material === 'string';
+  const contextText = hasQuestionSourceMaterial
+    ? currentQuestion.source_material
+    : pdfText;
+
+  if (hasQuestionSourceMaterial) {
+    if (contextText) {
+      formData.append('file_text', contextText);
+    }
+  } else if (pdfFile instanceof File && pdfFile.size > 0) {
     formData.append('file', pdfFile);
-  } else if (pdfText) {
-    formData.append('file_text', pdfText);
+  } else if (contextText) {
+    formData.append('file_text', contextText);
   }
 
   if (currentQuestion && !userAction) {
-    formData.append('current_question', JSON.stringify(currentQuestion));
+    const questionForChat = { ...currentQuestion };
+    delete questionForChat.source_material;
+    formData.append('current_question', JSON.stringify(questionForChat));
   }
 
   const response = await fetch('/api/chat', {
@@ -55,7 +67,7 @@ async function submitToChatApi({
     throw new Error(data.error || `Request failed with status ${response.status}`);
   }
 
-  if (data.extracted_file_text) {
+  if (data.extracted_file_text && !hasQuestionSourceMaterial) {
     studySessionState.extractedPdfText = data.extracted_file_text;
   }
 
