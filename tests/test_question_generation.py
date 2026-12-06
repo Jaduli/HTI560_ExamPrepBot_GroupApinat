@@ -485,7 +485,11 @@ class GenerateQuestionsPromptTests(unittest.TestCase):
                             "question": "Which process transfers heat?",
                             "is_correct": False,
                             "answer": "Conduction",
-                        }
+                        },
+                        {
+                            "question": "What is water's boiling point?",
+                            "is_correct": True,
+                        },
                     ],
                 )
             )
@@ -502,11 +506,13 @@ class GenerateQuestionsPromptTests(unittest.TestCase):
         self.assertEqual(messages[0]["content"], expected_material)
         self.assertNotIn("TRAILING CONTENT MUST NOT BE INCLUDED", str(messages))
         self.assertNotIn("must not be included", str(messages))
-        summary_context = json.loads(messages[1]["content"].split("\n", 1)[1])
         self.assertEqual(
-            summary_context,
-            [{"question": "Which process transfers heat?", "is_correct": False}],
+            messages[1]["content"],
+            "Practice session results:\n"
+            "Incorrect: Which process transfers heat?\n"
+            "Correct: What is water's boiling point?",
         )
+        self.assertNotIn("Conduction", str(messages))
         self.assertEqual(messages[2]["content"], "This was a hard set.")
         self.assertEqual(messages[3]["content"], "What should I review?")
 

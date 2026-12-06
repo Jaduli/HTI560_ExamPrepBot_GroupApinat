@@ -198,10 +198,8 @@ async def generate_chat_reply(
                 or not isinstance(item.get("is_correct"), bool)
             ):
                 return None, ("Error: Session summary data is invalid.", 400)
-            summary_items.append({
-                "question": item["question"].strip(),
-                "is_correct": item["is_correct"],
-            })
+            status = "Correct" if item["is_correct"] else "Incorrect"
+            summary_items.append(f"{status}: {item['question'].strip()}")
 
     # Keep chat context bounded for long source documents
     if file_text:
@@ -217,9 +215,8 @@ async def generate_chat_reply(
         messages.append({
             "role": "user",
             "content": (
-                "Practice session results (each item contains only the question and whether it "
-                "was answered correctly):\n"
-                f"{json.dumps(summary_items, ensure_ascii=False)}"
+                "Practice session results:\n"
+                + "\n".join(summary_items)
             ),
         })
 
