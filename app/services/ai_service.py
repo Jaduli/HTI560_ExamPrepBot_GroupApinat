@@ -138,10 +138,6 @@ async def _run_inference(system_prompt, messages, max_tokens=MAX_RETURN_TOKENS):
     if not llm:
         return None, ("Error: Invalid API provider. Check .env for available providers.", 500)
 
-    # Debug: print content sent to message generation
-    print("{--SYSTEM--}\n", system_prompt, "\n\n{--MESSAGES--}\n")
-    print(json.dumps(context.messages, ensure_ascii=False, indent=2))
-
     # Call AI with context
     try:
         result = await llm.run_inference(context, max_tokens=max_tokens)
