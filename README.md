@@ -28,7 +28,7 @@ Create a `.env` file in the root directory and add your AI provider settings. Yo
 SECRET_KEY=your_secret_flask_key_here
 API_PROVIDER=groq
 API_KEY=gsk_your_groq_api_key_here
-AI_MODEL=openai/gpt-oss-20b
+AI_MODEL=openai/gpt-oss-120b
 ```
 
 _(If you are using OpenAI, set `API_PROVIDER=openai` and use your OpenAI key)._
