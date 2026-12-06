@@ -3,6 +3,7 @@ const studySessionState = {
   extractedPdfText: '',
   messageHistory: [], // Array of { role: "user" | "assistant", content: string }
   currentQuestion: null,
+  sessionSummaryActive: false,
   questions: [],
   currentQuestionIndex: 0,
   challengeLevel: 'medium',
@@ -29,16 +30,21 @@ async function submitToChatApi({
   pdfText = studySessionState.extractedPdfText,
   messageHistory = studySessionState.messageHistory,
   currentQuestion = studySessionState.currentQuestion,
+  sessionSummary = null,
 }) {
   const formData = new FormData();
   formData.append('message', message.trim());
-  formData.append('user_action', userAction);
+  formData.append('assistant_action', userAction);
   formData.append('message_history', JSON.stringify(messageHistory));
 
+  const isSessionSummary = userAction === 'session_summary';
   const hasQuestionSourceMaterial =
     !userAction && typeof currentQuestion?.source_material === 'string';
   const contextText = hasQuestionSourceMaterial ? currentQuestion.source_material : pdfText;
 
+  if (isSessionSummary) {
+    formData.append('session_summary', JSON.stringify(sessionSummary));
+  }
   if (hasQuestionSourceMaterial) {
     if (contextText) {
       formData.append('file_text', contextText);
@@ -165,6 +171,7 @@ function setFormError(form, errorMessage = '') {
 function startQuestionBatch(data) {
   studySessionState.questions = data.reply;
   studySessionState.currentQuestion = data.reply[0] || null;
+  studySessionState.sessionSummaryActive = false;
   studySessionState.currentQuestionIndex = 0;
   studySessionState.answerResults = {};
   studySessionState.messageHistory = [];
@@ -256,9 +263,29 @@ async function sendAssistantChatMessage(userMessage, form, textarea, clearInput 
   setFormLoading(form, true);
 
   try {
+    const userAction = studySessionState.sessionSummaryActive
+      ? 'session_summary'
+      : studySessionState.currentQuestion
+        ? ''
+        : 'setup_assistant';
+    const setupPdfFile =
+      userAction === 'setup_assistant'
+        ? document.querySelector('[data-setup-form] [data-pdf-input]')?.files?.[0] || null
+        : null;
     const data = await submitToChatApi({
       message: userMessage,
-      userAction: studySessionState.currentQuestion ? '' : 'setup_assistant',
+      userAction,
+      pdfFile: setupPdfFile,
+      sessionSummary: studySessionState.sessionSummaryActive
+        ? studySessionState.questions
+            .map((question, index) => {
+              const result = studySessionState.answerResults[index];
+              return result
+                ? { question: question.question, is_correct: result.isCorrect }
+                : null;
+            })
+            .filter(Boolean)
+        : null,
     });
 
     const replyText =
@@ -346,6 +373,7 @@ function returnToBeginning() {
   studySessionState.extractedPdfText = '';
   studySessionState.messageHistory = [];
   studySessionState.currentQuestion = null;
+  studySessionState.sessionSummaryActive = false;
   studySessionState.questions = [];
   studySessionState.currentQuestionIndex = 0;
   studySessionState.answerResults = {};
@@ -445,6 +473,8 @@ function renderQuizSummary() {
   }
 
   studySessionState.currentQuestion = null;
+  studySessionState.sessionSummaryActive = true;
+  studySessionState.messageHistory = [];
 
   target.innerHTML = `
     <div class="space-y-6">
@@ -501,8 +531,8 @@ function renderQuizSummary() {
 
   resetChatForQuestion(
     wrongCount > 0
-      ? 'Want me to explain any of the questions you missed?'
-      : 'Nice job on that set! Ask me if you want to dive deeper into any topic from your notes.',
+      ? 'Ask me to explain which questions or themes would be most useful to review.'
+      : 'Nice job on that set! Ask me if you need help on setting up a new session.',
   );
 
   const returnBtn = target.querySelector('[data-return-start-btn]');

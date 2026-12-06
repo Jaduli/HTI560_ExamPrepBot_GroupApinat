@@ -8,11 +8,12 @@ from pipecat.services.openai.llm import OpenAILLMService
 from pipecat.services.deepseek.llm import DeepSeekLLMService
 from pipecat.services.groq.llm import GroqLLMService
 
-from app.prompts.user_actions import (
+from app.prompts.assistant_actions import (
+    SESSION_SUMMARY_PROMPT,
     SETUP_ASSISTANT_PROMPT,
+    EVALUATE_SHORT_ESSAY_PROMPT,
 )
 from app.prompts.question_types import (
-    EVALUATE_SHORT_ESSAY_PROMPT,
     GENERATE_MIXED_PROMPT,
     GENERATE_MULTIPLE_CHOICE_PROMPT,
     GENERATE_SHORT_ESSAY_PROMPT,
@@ -29,8 +30,9 @@ MAX_RETURN_TOKENS = 1000
 # reasoning, so a lower limit can truncate the returned JSON.
 MAX_QUESTION_RETURN_TOKENS = 4000
 MAX_CONTENT_LENGTH = 40000
+MAX_CHAT_STUDY_CONTEXT_CHARS = 10000
 MAX_HISTORY_MESSAGES = 20
-USER_ACTIONS = ["setup_assistant"]
+ASSISTANT_ACTIONS = ["setup_assistant", "session_summary"]
 QUESTION_TYPES = ["multiple_choice", "true_false", "short_essay", "mixed"]
 CHALLENGE_LEVELS = {"easy", "medium", "hard"}
 CHALLENGE_LEVEL_GUIDANCE = {
@@ -136,6 +138,10 @@ async def _run_inference(system_prompt, messages, max_tokens=MAX_RETURN_TOKENS):
     if not llm:
         return None, ("Error: Invalid API provider. Check .env for available providers.", 500)
 
+    # Debug: print content sent to message generation
+    print("{--SYSTEM--}\n", system_prompt, "\n\n{--MESSAGES--}\n")
+    print(json.dumps(context.messages, ensure_ascii=False, indent=2))
+
     # Call AI with context
     try:
         result = await llm.run_inference(context, max_tokens=max_tokens)
@@ -155,24 +161,25 @@ async def generate_chat_reply(
     content,
     message_history=None,
     file_text=None,
-    user_action=None,
+    assistant_action=None,
     current_question=None,
+    session_summary=None,
 ):
     """
     Calls AI API using Pipecat.
     Uses content (user message), message history, file text, and
-    possible user action in generating response.
+    possible assistant action in generating response.
     """
     messages = []
     system_prompt = DEFAULT_SYSTEM_PROMPT
 
-    # Validify user action is available
-    if user_action and user_action not in USER_ACTIONS:
-        return None, (f"Error: Unsupported user action: {user_action}.", 400)
+    # Validify assistant action is available
+    if assistant_action and assistant_action not in ASSISTANT_ACTIONS:
+        return None, (f"Error: Unsupported assistant action: {assistant_action}.", 400)
 
     # Get system prompt for action
-    if user_action:
-        system_prompt = get_action_prompt(user_action)
+    if assistant_action:
+        system_prompt = get_action_prompt(assistant_action)
 
     # Ensure history length does not exceed limit
     if message_history and len(message_history) > MAX_HISTORY_MESSAGES:
@@ -181,15 +188,47 @@ async def generate_chat_reply(
             400,
         )
 
-    # Add study material as context
+    summary_items = None
+    if assistant_action == "session_summary":
+        if not isinstance(session_summary, list) or not session_summary:
+            return None, ("Error: Session summary data must be a non-empty list.", 400)
+
+        summary_items = []
+        for item in session_summary:
+            if (
+                not isinstance(item, dict)
+                or not isinstance(item.get("question"), str)
+                or not item["question"].strip()
+                or not isinstance(item.get("is_correct"), bool)
+            ):
+                return None, ("Error: Session summary data is invalid.", 400)
+            summary_items.append({
+                "question": item["question"].strip(),
+                "is_correct": item["is_correct"],
+            })
+
+    # Keep chat context bounded for long source documents
     if file_text:
         messages.append({
             "role": "user",
-            "content": f"Reference study material (use as material):\n{file_text}",
+            "content": (
+                "Reference study material (use as context):\n"
+                f"{file_text[:MAX_CHAT_STUDY_CONTEXT_CHARS]}"
+            ),
+        })
+
+    if summary_items is not None:
+        messages.append({
+            "role": "user",
+            "content": (
+                "Practice session results (each item contains only the question and whether it "
+                "was answered correctly):\n"
+                f"{json.dumps(summary_items, ensure_ascii=False)}"
+            ),
         })
 
     # Add active question context so the tutor can give targeted hints/explanations
-    if current_question and isinstance(current_question, dict) and not user_action:
+    if current_question and isinstance(current_question, dict) and not assistant_action:
         question_type = current_question.get("type")
         if question_type == "true_false":
             question_guidance = (
@@ -330,10 +369,12 @@ def get_question_prompt(question_type: str) -> str:
 
 def get_action_prompt(action: str) -> str:
     """
-    Gets prompt for user action (see: app/prompts/user_actions.py).
+    Gets prompt for user action (see: app/prompts/assistant_actions.py).
     """
     if action == "setup_assistant":
         return SETUP_ASSISTANT_PROMPT
+    if action == "session_summary":
+        return SESSION_SUMMARY_PROMPT
     return DEFAULT_SYSTEM_PROMPT
 
 

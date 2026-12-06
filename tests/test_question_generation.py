@@ -4,7 +4,7 @@ import unittest
 from unittest.mock import patch
 
 from app import create_app
-from app.routes import actions
+from app.routes import actions, chat
 from app.services import ai_service
 
 
@@ -299,6 +299,31 @@ class GenerateQuestionsRouteTests(unittest.TestCase):
 
 
 class GenerateQuestionsPromptTests(unittest.TestCase):
+    def test_chat_study_context_is_limited_to_first_10000_characters(self):
+        source_text = "A" * ai_service.MAX_CHAT_STUDY_CONTEXT_CHARS + "TRAILING CONTENT"
+        captured_request = {}
+
+        async def run_inference(system_prompt, messages, max_tokens=ai_service.MAX_RETURN_TOKENS):
+            captured_request["messages"] = messages
+            return "Here is a hint.", None
+
+        with patch.object(ai_service, "_run_inference", side_effect=run_inference):
+            reply, error = asyncio.run(
+                ai_service.generate_chat_reply(
+                    "Give me a hint.",
+                    file_text=source_text,
+                )
+            )
+
+        self.assertIsNone(error)
+        self.assertEqual(reply, "Here is a hint.")
+        expected_context = (
+            "Reference study material (use as material):\n"
+            + source_text[:ai_service.MAX_CHAT_STUDY_CONTEXT_CHARS]
+        )
+        self.assertEqual(captured_request["messages"][0]["content"], expected_context)
+        self.assertNotIn("TRAILING CONTENT", captured_request["messages"][0]["content"])
+
     def test_hard_challenge_guidance_is_included_in_ai_request(self):
         captured_messages = []
         response = json.dumps(
@@ -435,6 +460,73 @@ class GenerateQuestionsPromptTests(unittest.TestCase):
         self.assertIn("Do not ask them to try again", system_prompt)
         self.assertIn("Do not ask them to try again", captured_request["messages"][1]["content"])
         self.assertEqual(reply, "The statement reverses the order in the study material.")
+
+    def test_session_summary_chat_uses_bounded_material_and_question_outcomes(self):
+        captured_request = {}
+        source_text = (
+            "A" * ai_service.MAX_CHAT_STUDY_CONTEXT_CHARS + "TRAILING CONTENT MUST NOT BE INCLUDED"
+        )
+
+        async def run_inference(system_prompt, messages, max_tokens=ai_service.MAX_RETURN_TOKENS):
+            captured_request["system_prompt"] = system_prompt
+            captured_request["messages"] = messages
+            return "Review the questions you missed.", None
+
+        with patch.object(ai_service, "_run_inference", side_effect=run_inference):
+            reply, error = asyncio.run(
+                ai_service.generate_chat_reply(
+                    "What should I review?",
+                    message_history=[{"role": "user", "content": "This was a hard set."}],
+                    file_text=source_text,
+                    assistant_action="session_summary",
+                    current_question={"answer": "must not be included"},
+                    session_summary=[
+                        {
+                            "question": "Which process transfers heat?",
+                            "is_correct": False,
+                            "answer": "Conduction",
+                        }
+                    ],
+                )
+            )
+
+        self.assertIsNone(error)
+        self.assertEqual(reply, "Review the questions you missed.")
+        self.assertEqual(captured_request["system_prompt"], ai_service.SESSION_SUMMARY_PROMPT)
+        messages = captured_request["messages"]
+        self.assertEqual(len(messages), 4)
+        expected_material = (
+            "Reference study material (use as context):\n"
+            + source_text[:ai_service.MAX_CHAT_STUDY_CONTEXT_CHARS]
+        )
+        self.assertEqual(messages[0]["content"], expected_material)
+        self.assertNotIn("TRAILING CONTENT MUST NOT BE INCLUDED", str(messages))
+        self.assertNotIn("must not be included", str(messages))
+        summary_context = json.loads(messages[1]["content"].split("\n", 1)[1])
+        self.assertEqual(
+            summary_context,
+            [{"question": "Which process transfers heat?", "is_correct": False}],
+        )
+        self.assertEqual(messages[2]["content"], "This was a hard set.")
+        self.assertEqual(messages[3]["content"], "What should I review?")
+
+    def test_session_summary_action_requires_question_results(self):
+        reply, error = asyncio.run(
+            ai_service.generate_chat_reply(
+                "What should I review?",
+                assistant_action="session_summary",
+            )
+        )
+
+        self.assertIsNone(reply)
+        self.assertEqual(error[1], 400)
+
+
+class ChatRouteSessionSummaryTests(unittest.TestCase):
+    def setUp(self):
+        app = create_app()
+        app.config["TESTING"] = True
+        self.client = app.test_client()
 
     def test_short_essay_generation_provides_a_rubric(self):
         captured_prompt = []
