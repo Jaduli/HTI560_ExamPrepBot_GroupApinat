@@ -4,6 +4,7 @@ import json
 
 from app.services.ai_service import (
     INSUFFICIENT_CONTENT_ERROR,
+    evaluate_short_essay_answer,
     generate_questions as generate_question_response,
 )
 from app.utils.file_handling import extract_study_material_text
@@ -33,6 +34,49 @@ def _extract_question_stems(questions) -> list[str]:
         elif isinstance(item, str) and item.strip():
             stems.append(item.strip())
     return stems
+
+
+@actions_bp.post("/api/evaluate_essay")
+async def evaluate_essay():
+    data = request.form.to_dict()
+    if not data:
+        return jsonify({"error": "Missing or invalid request body."}), 400
+
+    try:
+        question = json.loads(get_str(data, "question"))
+        student_answer = get_str(data, "student_answer")
+        source_material = get_str(data, "source_material")
+    except (TypeError, ValueError) as error:
+        return jsonify({"error": f"Invalid essay evaluation request: {error}"}), 400
+
+    if (
+        not isinstance(question, dict)
+        or question.get("type") != "short_essay"
+        or not isinstance(question.get("question"), str)
+        or not question["question"].strip()
+        or not isinstance(question.get("expected_answer"), str)
+        or not question["expected_answer"].strip()
+        or not isinstance(question.get("key_points"), list)
+        or not 2 <= len(question["key_points"]) <= 4
+        or any(not isinstance(point, str) or not point.strip() for point in question["key_points"])
+        or not student_answer
+        or not source_material
+    ):
+        return jsonify({"error": "A valid short-essay question, answer, and study material are required."}), 400
+
+    try:
+        result, error = await evaluate_short_essay_answer(
+            question,
+            student_answer,
+            source_material,
+        )
+        if error:
+            error_message, status = error
+            return jsonify({"error": error_message}), status
+        return jsonify(result), 200
+    except Exception:
+        logger.exception("Failed to evaluate short-essay answer")
+        return jsonify({"error": "Failed to evaluate short-essay answer."}), 500
 
 
 @actions_bp.post("/api/generate_questions")
@@ -151,7 +195,7 @@ async def generate_questions():
             "total_chunks": len(all_chunks),
             "next_chunk_offset": (chunk_offset + 1) % len(all_chunks) if all_chunks else 0,
         }
-        if question_type in ("multiple_choice", "true_false"):
+        if question_type in ("multiple_choice", "true_false", "short_essay"):
             response_payload["html"] = render_template(
                 "partials/question_batch.html",
                 questions=all_questions,

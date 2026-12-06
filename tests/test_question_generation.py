@@ -157,6 +157,91 @@ class GenerateQuestionsRouteTests(unittest.TestCase):
         self.assertIn("True / False", response.json["html"])
         self.assertIn("Is this statement true or false?", response.json["html"])
 
+    def test_short_essay_questions_are_rendered_with_answer_form(self):
+        question = {
+            "id": 1,
+            "question": "Explain why seasons change.",
+            "expected_answer": "Earth's axial tilt changes the angle of sunlight through the year.",
+            "key_points": ["Earth's axis is tilted.", "The tilt changes sunlight angle during orbit."],
+        }
+
+        async def generate_question(chunk, question_type, challenge_level, previous_questions):
+            return [question.copy()], None
+
+        with (
+            patch.object(actions, "clean_study_text", return_value="cleaned study text"),
+            patch.object(actions, "chunk_text", return_value=["study chunk"]),
+            patch.object(actions, "generate_question_response", side_effect=generate_question),
+        ):
+            response = self.client.post(
+                "/api/generate_questions",
+                data={"question_type": "short_essay", "file_text": "study text"},
+            )
+
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.json["reply"][0]["type"], "short_essay")
+        self.assertIn("name=\"essay_answer\"", response.json["html"])
+        self.assertIn("Explain why seasons change.", response.json["html"])
+
+    def test_essay_evaluation_route_returns_structured_feedback(self):
+        question = {
+            "id": 1,
+            "type": "short_essay",
+            "question": "Explain why seasons change.",
+            "expected_answer": "Earth's axial tilt changes the angle of sunlight.",
+            "key_points": ["Earth's axis is tilted.", "The tilt changes sunlight angle."],
+        }
+        evaluation = {
+            "assessment": "partially_correct",
+            "feedback": "You mentioned the tilt but not its effect on sunlight.",
+            "covered_points": ["Earth's axis is tilted."],
+            "missing_points": ["The tilt changes the angle of sunlight."],
+        }
+
+        async def evaluate(question, student_answer, source_material):
+            self.assertEqual(student_answer, "Earth is tilted.")
+            self.assertEqual(source_material, "study material")
+            return evaluation, None
+
+        with patch.object(actions, "evaluate_short_essay_answer", side_effect=evaluate):
+            response = self.client.post(
+                "/api/evaluate_essay",
+                data={
+                    "question": json.dumps(question),
+                    "student_answer": "Earth is tilted.",
+                    "source_material": "study material",
+                },
+            )
+
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.json["assessment"], "partially_correct")
+        self.assertEqual(response.json["missing_points"], evaluation["missing_points"])
+
+    def test_essay_evaluation_route_preserves_rate_limit_status(self):
+        question = {
+            "id": 1,
+            "type": "short_essay",
+            "question": "Explain why seasons change.",
+            "expected_answer": "Earth's axial tilt changes sunlight angle.",
+            "key_points": ["Earth's axis is tilted.", "The tilt changes sunlight angle."],
+        }
+
+        async def evaluate(question, student_answer, source_material):
+            return None, ("AI rate limit reached.", 429)
+
+        with patch.object(actions, "evaluate_short_essay_answer", side_effect=evaluate):
+            response = self.client.post(
+                "/api/evaluate_essay",
+                data={
+                    "question": json.dumps(question),
+                    "student_answer": "Earth is tilted.",
+                    "source_material": "study material",
+                },
+            )
+
+        self.assertEqual(response.status_code, 429)
+        self.assertEqual(response.json["error"], "AI rate limit reached.")
+
 
 class GenerateQuestionsPromptTests(unittest.TestCase):
     def test_hard_challenge_guidance_is_included_in_ai_request(self):
@@ -199,6 +284,7 @@ class GenerateQuestionsPromptTests(unittest.TestCase):
 
     def test_true_false_generation_uses_boolean_answer_schema(self):
         captured_prompt = []
+        captured_messages = []
         response = json.dumps(
             [
                 {
@@ -212,6 +298,7 @@ class GenerateQuestionsPromptTests(unittest.TestCase):
 
         async def run_inference(system_prompt, messages, max_tokens):
             captured_prompt.append(system_prompt)
+            captured_messages.extend(messages)
             return response, None
 
         with patch.object(ai_service, "_run_inference", side_effect=run_inference):
@@ -229,6 +316,10 @@ class GenerateQuestionsPromptTests(unittest.TestCase):
         self.assertIn("Mark it false only when the source explicitly contradicts", captured_prompt[0])
         self.assertIn("reasonably balanced mix", captured_prompt[0])
         self.assertIn("technical terms", captured_prompt[0])
+        self.assertIn(
+            "Test comparison or explanation of related facts",
+            captured_messages[-1]["content"],
+        )
 
     def test_true_false_validator_rejects_string_answers(self):
         result, error = ai_service.validate_true_false(
@@ -289,3 +380,82 @@ class GenerateQuestionsPromptTests(unittest.TestCase):
         self.assertIn("Do not ask them to try again", system_prompt)
         self.assertIn("Do not ask them to try again", captured_request["messages"][1]["content"])
         self.assertEqual(reply, "The statement reverses the order in the study material.")
+
+    def test_short_essay_generation_provides_a_rubric(self):
+        response = json.dumps(
+            [
+                {
+                    "id": 1,
+                    "type": "short_essay",
+                    "question": "Explain why seasons change.",
+                    "expected_answer": "Earth's axial tilt changes the angle of sunlight.",
+                    "key_points": ["Earth's axis is tilted.", "The tilt changes sunlight angle."],
+                }
+            ]
+        )
+
+        async def run_inference(system_prompt, messages, max_tokens):
+            return response, None
+
+        with patch.object(ai_service, "_run_inference", side_effect=run_inference):
+            questions, error = asyncio.run(
+                ai_service.generate_questions(
+                    "Earth's axial tilt changes the angle of sunlight through the year.",
+                    "short_essay",
+                )
+            )
+
+        self.assertIsNone(error)
+        self.assertEqual(questions[0]["type"], "short_essay")
+        self.assertEqual(len(questions[0]["key_points"]), 2)
+
+    def test_short_essay_evaluation_returns_validated_rubric_feedback(self):
+        response = json.dumps(
+            {
+                "assessment": "partially_correct",
+                "feedback": "You identified axial tilt but omitted its effect on sunlight.",
+                "covered_points": ["Earth's axis is tilted."],
+                "missing_points": ["The tilt changes the angle of sunlight."],
+            }
+        )
+        captured_prompt = []
+
+        async def run_inference(system_prompt, messages, max_tokens):
+            captured_prompt.append(system_prompt)
+            return response, None
+
+        question = {
+            "id": 1,
+            "type": "short_essay",
+            "question": "Explain why seasons change.",
+            "expected_answer": "Earth's axial tilt changes the angle of sunlight.",
+            "key_points": ["Earth's axis is tilted.", "The tilt changes sunlight angle."],
+        }
+        with patch.object(ai_service, "_run_inference", side_effect=run_inference):
+            result, error = asyncio.run(
+                ai_service.evaluate_short_essay_answer(
+                    question,
+                    "Earth is tilted.",
+                    "Earth's axial tilt changes the angle of sunlight through the year.",
+                )
+            )
+
+        self.assertIsNone(error)
+        self.assertEqual(result["assessment"], "partially_correct")
+        self.assertEqual(len(result["covered_points"]), 1)
+        self.assertIn("Accept accurate paraphrases", captured_prompt[0])
+
+    def test_short_essay_evaluation_rejects_unknown_assessments(self):
+        result, error = ai_service.validate_short_essay_evaluation(
+            json.dumps(
+                {
+                    "assessment": "maybe",
+                    "feedback": "Some feedback.",
+                    "covered_points": [],
+                    "missing_points": [],
+                }
+            )
+        )
+
+        self.assertIsNone(result)
+        self.assertIn("invalid short-essay evaluation", error)

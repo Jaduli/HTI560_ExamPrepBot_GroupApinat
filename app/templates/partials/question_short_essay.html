@@ -1,0 +1,105 @@
+<form data-answer-form data-question-index="{{ question_index }}" class="space-y-6">
+  <div>
+    <div class="flex items-center justify-between">
+      <span class="text-xs font-semibold uppercase tracking-wider text-gray-500">Short essay</span>
+      <span class="text-xs font-medium text-gray-500"
+        >{{ question_number }} of {{ question_count }}</span
+      >
+    </div>
+    <h2 class="text-xl font-bold text-gray-900 mt-2">{{ q.question }}</h2>
+    <p class="text-xs text-gray-500 mt-1">Explain your answer in a short paragraph.</p>
+  </div>
+
+  <div>
+    <label
+      for="essay-answer-{{ question_index }}"
+      class="block text-sm font-semibold text-gray-900 mb-2"
+    >
+      Your answer
+    </label>
+    <textarea
+      id="essay-answer-{{ question_index }}"
+      name="essay_answer"
+      rows="5"
+      required
+      data-essay-answer
+      placeholder="Write your answer here..."
+      class="w-full border border-gray-300 rounded-xl p-3 text-sm focus:ring-2 focus:ring-gray-900 focus:border-gray-900 outline-none resize-y"
+    ></textarea>
+  </div>
+
+  <div
+    data-essay-loading
+    role="status"
+    aria-live="polite"
+    class="hidden flex items-center gap-2 text-sm text-gray-600"
+  >
+    <svg
+      class="animate-spin h-4 w-4 shrink-0 text-gray-600"
+      xmlns="http://www.w3.org/2000/svg"
+      fill="none"
+      viewBox="0 0 24 24"
+      aria-hidden="true"
+    >
+      <circle
+        class="opacity-25"
+        cx="12"
+        cy="12"
+        r="10"
+        stroke="currentColor"
+        stroke-width="4"
+      ></circle>
+      <path
+        class="opacity-75"
+        fill="currentColor"
+        d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l-2.647-2.647z"
+      ></path>
+    </svg>
+    <span>
+      Evaluating your answer. This may take a little while if the AI per-minute response limit has
+      been reached.
+    </span>
+  </div>
+
+  <p data-essay-error role="alert" class="hidden text-sm font-medium text-red-600"></p>
+
+  <div
+    data-answer-feedback
+    aria-live="polite"
+    class="hidden rounded-xl border p-4 text-sm space-y-3"
+  >
+    <div>
+      <p data-feedback-title class="font-bold"></p>
+      <p data-feedback-body class="text-sm mt-1 leading-relaxed"></p>
+    </div>
+    <div data-covered-points-section class="hidden">
+      <p class="text-xs font-semibold uppercase tracking-wide text-emerald-800">What you covered</p>
+      <ul data-covered-points class="list-disc pl-5 mt-1 space-y-1 text-xs"></ul>
+    </div>
+    <div data-missing-points-section class="hidden">
+      <p class="text-xs font-semibold uppercase tracking-wide text-amber-800">What to review</p>
+      <ul data-missing-points class="list-disc pl-5 mt-1 space-y-1 text-xs"></ul>
+    </div>
+  </div>
+
+  <div class="pt-4 border-t border-gray-100 flex items-center justify-end gap-3">
+    <button
+      type="button"
+      data-next-question-btn
+      class="hidden text-sm font-semibold text-gray-700 hover:text-gray-900 px-4 py-2.5 rounded-xl border border-gray-300 hover:bg-gray-50 transition-colors"
+    >
+      {% if question_index + 1 == question_count %}
+        Finish &amp; see feedback &rarr;
+      {% else %}
+        Next question &rarr;
+      {% endif %}
+    </button>
+    <button
+      type="submit"
+      data-submit-answer-btn
+      class="ml-auto bg-gray-900 hover:bg-black text-white font-medium text-sm px-6 py-2.5 rounded-xl transition-colors shadow-sm"
+    >
+      <span data-essay-submit-label>Submit answer</span>
+    </button>
+  </div>
+</form>

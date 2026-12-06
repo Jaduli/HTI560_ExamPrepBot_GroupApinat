@@ -6,5 +6,7 @@
     {% include "partials/question_multiple_choice.html" with context %}
   {% elif q.type == "true_false" %}
     {% include "partials/question_true_false.html" with context %}
+  {% elif q.type == "short_essay" %}
+    {% include "partials/question_short_essay.html" with context %}
   {% endif %}
 {% endfor %}
