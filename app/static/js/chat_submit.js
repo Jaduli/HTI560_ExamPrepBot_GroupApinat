@@ -6,6 +6,7 @@ const studySessionState = {
   questions: [],
   currentQuestionIndex: 0,
   challengeLevel: 'medium',
+  questionType: 'multiple_choice',
   answerResults: {}, // { [questionIndex]: { question, isCorrect, chosenKey, correctKey } }
   askedQuestions: [], // Question stems already seen in this session
   nextChunkOffset: 0,
@@ -36,9 +37,7 @@ async function submitToChatApi({
 
   const hasQuestionSourceMaterial =
     !userAction && typeof currentQuestion?.source_material === 'string';
-  const contextText = hasQuestionSourceMaterial
-    ? currentQuestion.source_material
-    : pdfText;
+  const contextText = hasQuestionSourceMaterial ? currentQuestion.source_material : pdfText;
 
   if (hasQuestionSourceMaterial) {
     if (contextText) {
@@ -181,26 +180,26 @@ async function handleSetupFormSubmit(event) {
   setFormLoading(form, true);
 
   try {
-    const data =
-      format === 'multiple_choice'
-        ? await submitToQuestionApi({
-            questionType: format,
-            challengeLevel,
-            pdfFile,
-            previousQuestions: [],
-            chunkOffset: 0,
-          })
-        : await submitToChatApi({
-            message: [
-              `Generate a ${format.replace('_', ' ')} practice question at the ${challengeLevel} challenge level`,
-              'based on the uploaded study material.',
-              challengeGuidance[challengeLevel],
-              'Keep the question clear, use only information supported by the material, and do not make it challenging through trick wording.',
-              'If the material cannot support this level, create a simpler supported question.',
-            ].join(' '),
-            pdfFile,
-            userAction: '',
-          });
+    studySessionState.questionType = format;
+    const data = ['multiple_choice', 'true_false'].includes(format)
+      ? await submitToQuestionApi({
+          questionType: format,
+          challengeLevel,
+          pdfFile,
+          previousQuestions: [],
+          chunkOffset: 0,
+        })
+      : await submitToChatApi({
+          message: [
+            `Generate a ${format.replace('_', ' ')} practice question at the ${challengeLevel} challenge level`,
+            'based on the uploaded study material.',
+            challengeGuidance[challengeLevel],
+            'Keep the question clear, use only information supported by the material, and do not make it challenging through trick wording.',
+            'If the material cannot support this level, create a simpler supported question.',
+          ].join(' '),
+          pdfFile,
+          userAction: '',
+        });
 
     if (data.html) {
       startQuestionBatch(data);
@@ -222,9 +221,15 @@ async function handleAssistantChatSubmit(event) {
 
   if (!userMessage) return;
 
+  await sendAssistantChatMessage(userMessage, form, textarea);
+}
+
+async function sendAssistantChatMessage(userMessage, form, textarea, clearInput = true) {
   setFormError(form, '');
   appendChatBubble('user', userMessage);
-  textarea.value = '';
+  if (clearInput) {
+    textarea.value = '';
+  }
   setFormLoading(form, true);
 
   try {
@@ -242,8 +247,10 @@ async function handleAssistantChatSubmit(event) {
     );
 
     appendChatBubble('assistant', replyText);
+    return true;
   } catch (error) {
     setFormError(form, error.message);
+    return false;
   } finally {
     setFormLoading(form, false);
   }
@@ -356,12 +363,17 @@ function renderQuizSummary() {
   } else {
     const missedListHtml = wrongItems
       .map((item) => {
-        const correctText = item.question.options?.[item.correctKey] || '';
+        const answerText =
+          item.question.type === 'true_false'
+            ? item.question.correct_answer
+              ? 'True'
+              : 'False'
+            : `${item.correctKey}. ${item.question.options?.[item.correctKey] || ''}`;
         return `
           <li class="rounded-xl border border-gray-200 bg-white p-4 space-y-1.5">
             <p class="text-sm font-semibold text-gray-900">${escapeHtml(item.question.question)}</p>
             <p class="text-xs text-emerald-700 font-medium">
-              Correct answer: ${escapeHtml(item.correctKey)}. ${escapeHtml(correctText)}
+              Correct answer: ${escapeHtml(answerText)}
             </p>
           </li>
         `;
@@ -449,7 +461,7 @@ function renderQuizSummary() {
 
     try {
       const data = await submitToQuestionApi({
-        questionType: 'multiple_choice',
+        questionType: studySessionState.questionType,
         challengeLevel: studySessionState.challengeLevel,
         previousQuestions: studySessionState.askedQuestions,
         chunkOffset: studySessionState.nextChunkOffset,
@@ -472,6 +484,7 @@ function initQuestionForm(form) {
   const nextBtn = form.querySelector('[data-next-question-btn]');
   const retryBtn = form.querySelector('[data-retry-btn]');
   const revealBtn = form.querySelector('[data-reveal-btn]');
+  const whyWrongBtn = form.querySelector('[data-why-wrong-btn]');
   const feedbackBox = form.querySelector('[data-answer-feedback]');
   const feedbackTitle = form.querySelector('[data-feedback-title]');
   const feedbackBody = form.querySelector('[data-feedback-body]');
@@ -525,13 +538,20 @@ function initQuestionForm(form) {
     event.preventDefault();
     const selectedInput = form.querySelector('input[name="selected_option"]:checked');
     const question = studySessionState.questions[questionIndex];
-    const correctKey = question?.correct_answer;
+    const correctAnswer = question?.correct_answer;
+    const isTrueFalse = question?.type === 'true_false';
+    const correctKey = isTrueFalse ? String(correctAnswer) : correctAnswer;
 
-    if (!selectedInput || !correctKey) return;
+    if (
+      !selectedInput ||
+      (isTrueFalse ? typeof correctAnswer !== 'boolean' : typeof correctAnswer !== 'string')
+    ) {
+      return;
+    }
     studySessionState.currentQuestion = question;
 
-    const chosenKey = selectedInput.value;
-    const isCorrect = chosenKey === correctKey;
+    const chosenKey = isTrueFalse ? selectedInput.value === 'true' : selectedInput.value;
+    const isCorrect = chosenKey === correctAnswer;
 
     // Record first-attempt result for the end-of-set summary
     if (!(questionIndex in studySessionState.answerResults)) {
@@ -550,20 +570,50 @@ function initQuestionForm(form) {
     feedbackBox.classList.remove('hidden');
 
     if (isCorrect) {
-      markOptionCard(chosenKey, 'correct');
+      markOptionCard(String(chosenKey), 'correct');
       feedbackBox.className =
         'rounded-xl border border-emerald-200 bg-emerald-50/60 p-4 text-sm text-emerald-900 space-y-2';
       feedbackTitle.textContent = 'Correct!';
       feedbackBody.textContent = 'Nice work — you selected the right answer.';
       incorrectActions.classList.add('hidden');
     } else {
-      markOptionCard(chosenKey, 'incorrect');
+      markOptionCard(String(chosenKey), 'incorrect');
       feedbackBox.className =
         'rounded-xl border border-red-200 bg-red-50/60 p-4 text-sm text-red-900 space-y-3';
-      feedbackTitle.textContent = 'Not quite';
-      feedbackBody.textContent =
-        'That answer is incorrect. You can try again before revealing the answer.';
+      feedbackTitle.classList.toggle('hidden', isTrueFalse);
+      feedbackTitle.textContent = isTrueFalse ? '' : 'Not quite';
+      feedbackBody.textContent = isTrueFalse
+        ? 'That answer is incorrect.'
+        : 'That answer is incorrect. You can try again before revealing the answer.';
       incorrectActions.classList.remove('hidden');
+    }
+  });
+
+  whyWrongBtn?.addEventListener('click', async () => {
+    const selectedInput = form.querySelector('input[name="selected_option"]:checked');
+    const chatForm = document.querySelector('[data-chat-form]');
+    const chatTextarea = chatForm?.querySelector('textarea[name="message"]');
+    if (
+      !selectedInput ||
+      !chatForm ||
+      !chatTextarea ||
+      chatForm.querySelector('[data-submit-btn]')?.disabled
+    ) {
+      return;
+    }
+
+    const answer = selectedInput.value === 'true' ? 'True' : 'False';
+    whyWrongBtn.disabled = true;
+    const sent = await sendAssistantChatMessage(
+      `I answered ${answer}, why is it wrong?`,
+      chatForm,
+      chatTextarea,
+      false,
+    );
+    if (sent) {
+      whyWrongBtn.classList.add('hidden');
+    } else {
+      whyWrongBtn.disabled = false;
     }
   });
 
@@ -582,13 +632,18 @@ function initQuestionForm(form) {
   // 3. Reveal the correct answer on demand
   revealBtn?.addEventListener('click', () => {
     const question = studySessionState.questions[questionIndex];
-    const correctKey = question?.correct_answer;
-    if (!correctKey) return;
+    const correctAnswer = question?.correct_answer;
+    const isTrueFalse = question?.type === 'true_false';
+    if (isTrueFalse ? typeof correctAnswer !== 'boolean' : typeof correctAnswer !== 'string') {
+      return;
+    }
 
     studySessionState.currentQuestion = question;
-    markOptionCard(correctKey, 'correct');
+    markOptionCard(String(correctAnswer), 'correct');
     incorrectActions.classList.add('hidden');
-    feedbackBody.textContent = `The correct answer is ${correctKey}.`;
+    feedbackBody.textContent = `The correct answer is ${
+      isTrueFalse ? (correctAnswer ? 'True' : 'False') : correctAnswer
+    }.`;
   });
 
   // 4. Advance to next question, or show the end-of-set summary

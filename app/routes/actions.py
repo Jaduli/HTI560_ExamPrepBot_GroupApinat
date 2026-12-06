@@ -125,11 +125,13 @@ async def generate_questions():
             if isinstance(result, list):
                 for item in result:
                     if isinstance(item, dict):
+                        item["type"] = question_type
                         item["source_material"] = chunk
                 all_questions.extend(result)
                 previous_stems.extend(_extract_question_stems(result))
             elif result:
                 if isinstance(result, dict):
+                    result["type"] = question_type
                     result["source_material"] = chunk
                 all_questions.append(result)
 
@@ -149,9 +151,9 @@ async def generate_questions():
             "total_chunks": len(all_chunks),
             "next_chunk_offset": (chunk_offset + 1) % len(all_chunks) if all_chunks else 0,
         }
-        if question_type == "multiple_choice":
+        if question_type in ("multiple_choice", "true_false"):
             response_payload["html"] = render_template(
-                "partials/question_multiple_choice.html",
+                "partials/question_batch.html",
                 questions=all_questions,
             )
         return jsonify(response_payload), 200

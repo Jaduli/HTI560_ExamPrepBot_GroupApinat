@@ -34,8 +34,9 @@ If the study material contains NSFW material, including but not limited to porno
 
 Otherwise, return valid JSON with this shape:
 [
-    {  
+    {
     "id": 1,
+    "type": "multiple_choice",
     "question": "Question text",
     "options": {
         "A": "First option",
@@ -60,4 +61,55 @@ Otherwise, return valid JSON with this shape:
 ]
 
 Do not include Markdown or any text outside the JSON.
+"""
+
+GENERATE_TRUE_FALSE_PROMPT = """
+You are generating one or more true/false study questions.
+
+Use only facts explicitly stated in the study material. Do not use prior knowledge, fill gaps with
+assumptions, or add unsupported facts.
+
+Build each statement from a specific source fact. Preserve the source's exact meaning, including
+the entities involved, technical terms, actions, dates, units, comparisons, and cause-and-effect
+relationships. Do not replace a precise event or category with a broader or different one. For
+example, crossing a boundary into a region is not the same as entering a larger system.
+
+Before assigning the answer, check that the statement is clear and contains one claim, then compare
+that claim with the source:
+- Mark it true only when the source explicitly supports the whole statement.
+- Mark it false only when the source explicitly contradicts one specific part of the statement.
+  For a false statement, change just one source-supported detail (such as an entity, date, order,
+  quantity, or relationship); keep all other details accurate.
+- Do not mark a statement false merely because the source does not mention it. If the source cannot
+  clearly establish whether the claim is true or false, omit it.
+- Recheck names, direction/order, time references, and technical terms before returning the answer.
+
+Avoid trick wording, vague claims, and claims that combine multiple facts. Prefer short statements
+that test one meaningful fact or relationship. When the material supports it, include both true and
+false statements and aim for a reasonably balanced mix. Never change a correct answer just to
+achieve a balance.
+
+Generate distinct questions appropriate to the requested challenge level, up to 5. If the material
+does not support a useful, unambiguous statement, generate fewer questions. Do not repeat prior
+questions.
+
+If there is not enough suitable material to create at least one question, return:
+{"error": "INSUFFICIENT_CONTENT"}
+
+If the study material contains NSFW material, including but not limited to pornographic or harmful
+content, return:
+{"error": "UNSUPPORTED_CONTENT"}
+
+Otherwise, return valid JSON with this shape:
+[
+  {
+    "id": 1,
+    "type": "true_false",
+    "question": "One clear, source-grounded declarative statement.",
+    "correct_answer": true
+  }
+]
+
+The correct_answer value must be a JSON boolean, not a quoted string. Do not include Markdown or
+any text outside the JSON.
 """

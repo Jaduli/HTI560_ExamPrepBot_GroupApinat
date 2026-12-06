@@ -13,6 +13,7 @@ from app.prompts.user_actions import (
 )
 from app.prompts.question_types import (
     GENERATE_MULTIPLE_CHOICE_PROMPT,
+    GENERATE_TRUE_FALSE_PROMPT,
 )
 from app.prompts.default import DEFAULT_SYSTEM_PROMPT
 
@@ -27,7 +28,7 @@ MAX_QUESTION_RETURN_TOKENS = 4000
 MAX_CONTENT_LENGTH = 40000
 MAX_HISTORY_MESSAGES = 20
 USER_ACTIONS = ["setup_assistant"]
-QUESTION_TYPES = ["multiple_choice"]
+QUESTION_TYPES = ["multiple_choice", "true_false"]
 CHALLENGE_LEVELS = {"easy", "medium", "hard"}
 CHALLENGE_LEVEL_GUIDANCE = {
     "easy": (
@@ -156,13 +157,24 @@ async def generate_chat_reply(
 
     # Add active question context so the tutor can give targeted hints/explanations
     if current_question and isinstance(current_question, dict) and not user_action:
+        question_type = current_question.get("type")
+        if question_type == "true_false":
+            question_guidance = (
+                "Use this question to give targeted hints or explanations. If the student asks why "
+                "their true/false answer is wrong, explain the factual error and state the correct "
+                "answer using the study material. Do not ask them to try again."
+            )
+        else:
+            question_guidance = (
+                "Use this question to give hints or explanations, but do not reveal "
+                "the correct_answer unless the student explicitly asks for it."
+            )
         messages.append({
             "role": "user",
             "content": (
-                "Current multiple-choice question the student is answering:\n"
+                "Current practice question the student is answering:\n"
                 f"{json.dumps(current_question, ensure_ascii=False)}\n"
-                "Use this question to give hints or explanations, but do not reveal "
-                "the correct_answer unless the student explicitly asks for it."
+                f"{question_guidance}"
             ),
         })
 
@@ -252,6 +264,10 @@ async def generate_questions(
         result, error = validate_multiple_choice(result)
         if error:
             return None, (error, 502)
+    elif question_type == "true_false":
+        result, error = validate_true_false(result)
+        if error:
+            return None, (error, 502)
 
     return result, None
 
@@ -259,6 +275,8 @@ async def generate_questions(
 def get_question_prompt(question_type: str) -> str:
     if question_type == "multiple_choice":
         return GENERATE_MULTIPLE_CHOICE_PROMPT
+    if question_type == "true_false":
+        return GENERATE_TRUE_FALSE_PROMPT
     return DEFAULT_SYSTEM_PROMPT
 
 
@@ -301,6 +319,84 @@ def validate_multiple_choice(response):
     - INSUFFICIENT_CONTENT (too little suitable content)
     - UNSUPPORTED_CONTENT (NSFW material in content)
     """
+    questions, error = _parse_question_response(response, "multiple-choice")
+    if error:
+        return None, error
+
+    validated_questions = []
+    for index, question_data in enumerate(questions, start=1):
+        if not isinstance(question_data, dict):
+            return None, "Error: AI returned an invalid JSON structure."
+
+        try:
+            question = get_str(question_data, "question")
+            correct_answer = get_str(question_data, "correct_answer")
+        except TypeError as error:
+            return None, f"Error: AI returned invalid JSON structure. {str(error)}"
+
+        options = question_data.get("options")
+        question_id = question_data.get("id", index)
+        if (
+            isinstance(question_id, bool)
+            or not isinstance(question_id, int)
+            or question_id < 1
+            or not question
+            or not isinstance(options, dict)
+            or set(options) != {"A", "B", "C", "D"}
+            or any(not isinstance(option, str) or not option.strip() for option in options.values())
+            or correct_answer not in options
+        ):
+            return None, "Error: AI returned an invalid multiple-choice question."
+
+        validated_questions.append({
+            "id": question_id,
+            "type": "multiple_choice",
+            "question": question,
+            "options": options,
+            "correct_answer": correct_answer,
+        })
+
+    return validated_questions, None
+
+
+def validate_true_false(response):
+    """Validate a true/false response and normalize its question type."""
+    questions, error = _parse_question_response(response, "true/false")
+    if error:
+        return None, error
+
+    validated_questions = []
+    for index, question_data in enumerate(questions, start=1):
+        if not isinstance(question_data, dict):
+            return None, "Error: AI returned an invalid JSON structure."
+
+        try:
+            question = get_str(question_data, "question")
+        except TypeError as error:
+            return None, f"Error: AI returned invalid JSON structure. {str(error)}"
+
+        question_id = question_data.get("id", index)
+        correct_answer = question_data.get("correct_answer")
+        if (
+            isinstance(question_id, bool)
+            or not isinstance(question_id, int)
+            or question_id < 1
+            or not question
+            or not isinstance(correct_answer, bool)
+        ):
+            return None, "Error: AI returned an invalid true/false question."
+
+        validated_questions.append({
+            "id": question_id,
+            "type": "true_false",
+            "question": question,
+            "correct_answer": correct_answer,
+        })
+
+    return validated_questions, None
+
+
+def _parse_question_response(response, question_format):
     try:
         try:
             json_response = json.loads(response.strip())
@@ -331,38 +427,6 @@ def validate_multiple_choice(response):
         return None, "Error: AI returned an invalid JSON structure."
 
     if not questions:
-        return None, "Error: AI returned an invalid multiple-choice question."
+        return None, f"Error: AI returned an invalid {question_format} question."
 
-    validated_questions = []
-    for index, question_data in enumerate(questions, start=1):
-        if not isinstance(question_data, dict):
-            return None, "Error: AI returned an invalid JSON structure."
-
-        try:
-            question = get_str(question_data, "question")
-            correct_answer = get_str(question_data, "correct_answer")
-        except TypeError as error:
-            return None, f"Error: AI returned invalid JSON structure. {str(error)}"
-
-        options = question_data.get("options")
-        question_id = question_data.get("id", index)
-        if (
-            isinstance(question_id, bool)
-            or not isinstance(question_id, int)
-            or question_id < 1
-            or not question
-            or not isinstance(options, dict)
-            or set(options) != {"A", "B", "C", "D"}
-            or any(not isinstance(option, str) or not option.strip() for option in options.values())
-            or correct_answer not in options
-        ):
-            return None, "Error: AI returned an invalid multiple-choice question."
-
-        validated_questions.append({
-            "id": question_id,
-            "question": question,
-            "options": options,
-            "correct_answer": correct_answer,
-        })
-
-    return validated_questions, None
+    return questions, None
