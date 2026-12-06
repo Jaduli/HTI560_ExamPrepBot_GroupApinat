@@ -3,9 +3,11 @@ const studySessionState = {
   extractedPdfText: '',
   messageHistory: [], // Array of { role: "user" | "assistant", content: string }
   currentQuestion: null,
+  sessionSummaryActive: false,
   questions: [],
   currentQuestionIndex: 0,
   challengeLevel: 'medium',
+  questionType: 'multiple_choice',
   answerResults: {}, // { [questionIndex]: { question, isCorrect, chosenKey, correctKey } }
   askedQuestions: [], // Question stems already seen in this session
   nextChunkOffset: 0,
@@ -28,18 +30,21 @@ async function submitToChatApi({
   pdfText = studySessionState.extractedPdfText,
   messageHistory = studySessionState.messageHistory,
   currentQuestion = studySessionState.currentQuestion,
+  sessionSummary = null,
 }) {
   const formData = new FormData();
   formData.append('message', message.trim());
-  formData.append('user_action', userAction);
+  formData.append('assistant_action', userAction);
   formData.append('message_history', JSON.stringify(messageHistory));
 
+  const isSessionSummary = userAction === 'session_summary';
   const hasQuestionSourceMaterial =
     !userAction && typeof currentQuestion?.source_material === 'string';
-  const contextText = hasQuestionSourceMaterial
-    ? currentQuestion.source_material
-    : pdfText;
+  const contextText = hasQuestionSourceMaterial ? currentQuestion.source_material : pdfText;
 
+  if (isSessionSummary) {
+    formData.append('session_summary', JSON.stringify(sessionSummary));
+  }
   if (hasQuestionSourceMaterial) {
     if (contextText) {
       formData.append('file_text', contextText);
@@ -114,6 +119,29 @@ async function submitToQuestionApi({
   return data;
 }
 
+async function submitEssayEvaluation(question, studentAnswer) {
+  const formData = new FormData();
+  const questionForEvaluation = { ...question };
+  delete questionForEvaluation.source_material;
+  formData.append('question', JSON.stringify(questionForEvaluation));
+  formData.append('student_answer', studentAnswer);
+  formData.append('source_material', question.source_material || '');
+
+  const response = await fetch('/api/evaluate_essay', {
+    method: 'POST',
+    body: formData,
+  });
+  const data = await response.json().catch(() => ({}));
+
+  if (!response.ok) {
+    const error = new Error(data.error || `Request failed with status ${response.status}`);
+    error.status = response.status;
+    throw error;
+  }
+
+  return data;
+}
+
 function setFormLoading(form, isLoading) {
   const submitBtn = form.querySelector('[data-submit-btn]');
   const spinner = form.querySelector('[data-submit-spinner]');
@@ -143,6 +171,7 @@ function setFormError(form, errorMessage = '') {
 function startQuestionBatch(data) {
   studySessionState.questions = data.reply;
   studySessionState.currentQuestion = data.reply[0] || null;
+  studySessionState.sessionSummaryActive = false;
   studySessionState.currentQuestionIndex = 0;
   studySessionState.answerResults = {};
   studySessionState.messageHistory = [];
@@ -181,26 +210,26 @@ async function handleSetupFormSubmit(event) {
   setFormLoading(form, true);
 
   try {
-    const data =
-      format === 'multiple_choice'
-        ? await submitToQuestionApi({
-            questionType: format,
-            challengeLevel,
-            pdfFile,
-            previousQuestions: [],
-            chunkOffset: 0,
-          })
-        : await submitToChatApi({
-            message: [
-              `Generate a ${format.replace('_', ' ')} practice question at the ${challengeLevel} challenge level`,
-              'based on the uploaded study material.',
-              challengeGuidance[challengeLevel],
-              'Keep the question clear, use only information supported by the material, and do not make it challenging through trick wording.',
-              'If the material cannot support this level, create a simpler supported question.',
-            ].join(' '),
-            pdfFile,
-            userAction: '',
-          });
+    studySessionState.questionType = format;
+    const data = ['multiple_choice', 'true_false', 'short_essay', 'mixed'].includes(format)
+      ? await submitToQuestionApi({
+          questionType: format,
+          challengeLevel,
+          pdfFile,
+          previousQuestions: [],
+          chunkOffset: 0,
+        })
+      : await submitToChatApi({
+          message: [
+            `Generate a ${format.replace('_', ' ')} practice question at the ${challengeLevel} challenge level`,
+            'based on the uploaded study material.',
+            challengeGuidance[challengeLevel],
+            'Keep the question clear, use only information supported by the material, and do not make it challenging through trick wording.',
+            'If the material cannot support this level, create a simpler supported question.',
+          ].join(' '),
+          pdfFile,
+          userAction: '',
+        });
 
     if (data.html) {
       startQuestionBatch(data);
@@ -222,15 +251,41 @@ async function handleAssistantChatSubmit(event) {
 
   if (!userMessage) return;
 
+  await sendAssistantChatMessage(userMessage, form, textarea);
+}
+
+async function sendAssistantChatMessage(userMessage, form, textarea, clearInput = true) {
   setFormError(form, '');
   appendChatBubble('user', userMessage);
-  textarea.value = '';
+  if (clearInput) {
+    textarea.value = '';
+  }
   setFormLoading(form, true);
 
   try {
+    const userAction = studySessionState.sessionSummaryActive
+      ? 'session_summary'
+      : studySessionState.currentQuestion
+        ? ''
+        : 'setup_assistant';
+    const setupPdfFile =
+      userAction === 'setup_assistant'
+        ? document.querySelector('[data-setup-form] [data-pdf-input]')?.files?.[0] || null
+        : null;
     const data = await submitToChatApi({
       message: userMessage,
-      userAction: studySessionState.currentQuestion ? '' : 'setup_assistant',
+      userAction,
+      pdfFile: setupPdfFile,
+      sessionSummary: studySessionState.sessionSummaryActive
+        ? studySessionState.questions
+            .map((question, index) => {
+              const result = studySessionState.answerResults[index];
+              return result
+                ? { question: question.question, is_correct: result.isCorrect }
+                : null;
+            })
+            .filter(Boolean)
+        : null,
     });
 
     const replyText =
@@ -242,8 +297,10 @@ async function handleAssistantChatSubmit(event) {
     );
 
     appendChatBubble('assistant', replyText);
+    return true;
   } catch (error) {
     setFormError(form, error.message);
+    return false;
   } finally {
     setFormLoading(form, false);
   }
@@ -316,6 +373,7 @@ function returnToBeginning() {
   studySessionState.extractedPdfText = '';
   studySessionState.messageHistory = [];
   studySessionState.currentQuestion = null;
+  studySessionState.sessionSummaryActive = false;
   studySessionState.questions = [];
   studySessionState.currentQuestionIndex = 0;
   studySessionState.answerResults = {};
@@ -340,29 +398,60 @@ function renderQuizSummary() {
   if (!target) return;
 
   const total = studySessionState.questions.length;
+  const hasEssayQuestions = studySessionState.questions.some(
+    (question) => question.type === 'short_essay',
+  );
   const results = Object.values(studySessionState.answerResults);
   const wrongItems = results.filter((item) => !item.isCorrect);
   const correctCount = total - wrongItems.length;
   const wrongCount = wrongItems.length;
 
+  const answerDetails = (item) => {
+    if (item.question.type === 'short_essay') {
+      const missingPoints = item.missing_points
+        .map((point) => `<li>${escapeHtml(point)}</li>`)
+        .join('');
+      return `
+        <p class="text-xs text-gray-700"><span class="font-semibold">Feedback:</span> ${escapeHtml(item.feedback)}</p>
+        <p class="text-xs text-emerald-700 font-medium">
+          Suggested answer: ${escapeHtml(item.question.expected_answer)}
+        </p>
+        ${
+          missingPoints
+            ? `<div class="text-xs text-amber-800"><p class="font-semibold">Review these points:</p><ul class="list-disc pl-5 mt-1">${missingPoints}</ul></div>`
+            : ''
+        }
+      `;
+    }
+
+    const correctText =
+      item.question.type === 'true_false'
+        ? item.question.correct_answer
+          ? 'True'
+          : 'False'
+        : `${item.correctKey}. ${item.question.options?.[item.correctKey] || ''}`;
+    return `<p class="text-xs text-emerald-700 font-medium">Correct answer: ${escapeHtml(correctText)}</p>`;
+  };
+
   let focusHtml = '';
   if (wrongCount === 0) {
     focusHtml = `
       <div class="rounded-xl border border-emerald-200 bg-emerald-50/60 p-4 text-sm text-emerald-900">
-        <p class="font-bold">Great work — you answered every question correctly on the first try.</p>
+        <p class="font-bold">${
+          hasEssayQuestions
+            ? 'Great work — all your answers met expectations on the first submission.'
+            : 'Great work — you answered every question correctly on the first try.'
+        }</p>
         <p class="text-xs mt-1">Try generating a new set of questions or choosing a higher challenge level to test yourself further.</p>
       </div>
     `;
   } else {
     const missedListHtml = wrongItems
       .map((item) => {
-        const correctText = item.question.options?.[item.correctKey] || '';
         return `
           <li class="rounded-xl border border-gray-200 bg-white p-4 space-y-1.5">
             <p class="text-sm font-semibold text-gray-900">${escapeHtml(item.question.question)}</p>
-            <p class="text-xs text-emerald-700 font-medium">
-              Correct answer: ${escapeHtml(item.correctKey)}. ${escapeHtml(correctText)}
-            </p>
+            ${answerDetails(item)}
           </li>
         `;
       })
@@ -373,7 +462,9 @@ function renderQuizSummary() {
         <div>
           <h3 class="text-sm font-semibold text-gray-900">What to focus on</h3>
           <p class="text-xs text-gray-500 mt-0.5">
-            Review the concepts behind the ${wrongCount === 1 ? 'question' : 'questions'} you missed:
+            Review the concepts behind the ${
+              wrongCount === 1 ? 'question' : 'questions'
+            } that need attention:
           </p>
         </div>
         <ul class="space-y-2.5">${missedListHtml}</ul>
@@ -382,6 +473,8 @@ function renderQuizSummary() {
   }
 
   studySessionState.currentQuestion = null;
+  studySessionState.sessionSummaryActive = true;
+  studySessionState.messageHistory = [];
 
   target.innerHTML = `
     <div class="space-y-6">
@@ -389,18 +482,25 @@ function renderQuizSummary() {
         <span class="text-xs font-semibold uppercase tracking-wider text-gray-500">Set complete</span>
         <h2 class="text-2xl font-bold tracking-tight text-gray-900 mt-1">Practice summary</h2>
         <p class="text-sm text-gray-600 mt-1">
-          You got <span class="font-semibold text-gray-900">${correctCount} of ${total}</span> right on your first try
-          (${wrongCount} wrong).
+          ${
+            hasEssayQuestions
+              ? `You got <span class="font-semibold text-gray-900">${correctCount} of ${total}</span> correct or meeting expectations on your first try (${wrongCount} need review).`
+              : `You got <span class="font-semibold text-gray-900">${correctCount} of ${total}</span> right on your first try (${wrongCount} wrong).`
+          }
         </p>
       </header>
 
       <div class="grid grid-cols-2 gap-3">
         <div class="rounded-xl border border-gray-200 bg-gray-50 p-4">
-          <p class="text-xs font-medium text-gray-500">Correct</p>
+          <p class="text-xs font-medium text-gray-500">${
+            hasEssayQuestions ? 'Correct / Met expectations' : 'Correct'
+          }</p>
           <p class="text-2xl font-bold text-emerald-700 mt-1">${correctCount}</p>
         </div>
         <div class="rounded-xl border border-gray-200 bg-gray-50 p-4">
-          <p class="text-xs font-medium text-gray-500">Wrong</p>
+          <p class="text-xs font-medium text-gray-500">${
+            hasEssayQuestions ? 'Wrong / Needs review' : 'Wrong'
+          }</p>
           <p class="text-2xl font-bold text-red-600 mt-1">${wrongCount}</p>
         </div>
       </div>
@@ -431,8 +531,8 @@ function renderQuizSummary() {
 
   resetChatForQuestion(
     wrongCount > 0
-      ? 'Want me to explain any of the questions you missed?'
-      : 'Nice job on that set! Ask me if you want to dive deeper into any topic from your notes.',
+      ? 'Ask me to explain which questions or themes would be most useful to review.'
+      : 'Nice job on that set! Ask me if you need help on setting up a new session.',
   );
 
   const returnBtn = target.querySelector('[data-return-start-btn]');
@@ -449,7 +549,7 @@ function renderQuizSummary() {
 
     try {
       const data = await submitToQuestionApi({
-        questionType: 'multiple_choice',
+        questionType: studySessionState.questionType,
         challengeLevel: studySessionState.challengeLevel,
         previousQuestions: studySessionState.askedQuestions,
         chunkOffset: studySessionState.nextChunkOffset,
@@ -472,10 +572,19 @@ function initQuestionForm(form) {
   const nextBtn = form.querySelector('[data-next-question-btn]');
   const retryBtn = form.querySelector('[data-retry-btn]');
   const revealBtn = form.querySelector('[data-reveal-btn]');
+  const whyWrongBtn = form.querySelector('[data-why-wrong-btn]');
   const feedbackBox = form.querySelector('[data-answer-feedback]');
   const feedbackTitle = form.querySelector('[data-feedback-title]');
   const feedbackBody = form.querySelector('[data-feedback-body]');
   const incorrectActions = form.querySelector('[data-incorrect-actions]');
+  const essayAnswer = form.querySelector('[data-essay-answer]');
+  const essayLoading = form.querySelector('[data-essay-loading]');
+  const essayError = form.querySelector('[data-essay-error]');
+  const essaySubmitLabel = form.querySelector('[data-essay-submit-label]');
+  const coveredPointsSection = form.querySelector('[data-covered-points-section]');
+  const coveredPointsList = form.querySelector('[data-covered-points]');
+  const missingPointsSection = form.querySelector('[data-missing-points-section]');
+  const missingPointsList = form.querySelector('[data-missing-points]');
   const questionIndex = Number(form.dataset.questionIndex);
 
   function markOptionCard(key, status) {
@@ -521,17 +630,97 @@ function initQuestionForm(form) {
   }
 
   // 1. Check selected option on Submit
+  async function submitShortEssay(question) {
+    const studentAnswer = essayAnswer.value.trim();
+    if (!studentAnswer) {
+      essayAnswer.focus();
+      return;
+    }
+
+    essayError.textContent = '';
+    essayError.classList.add('hidden');
+    submitBtn.disabled = true;
+    submitBtn.classList.add('opacity-60', 'cursor-not-allowed');
+    essayLoading.classList.remove('hidden');
+
+    try {
+      const evaluation = await submitEssayEvaluation(question, studentAnswer);
+      const meetsExpectations = evaluation.assessment === 'meets_expectations';
+      studySessionState.answerResults[questionIndex] = {
+        question,
+        isCorrect: meetsExpectations,
+        assessment: evaluation.assessment,
+        feedback: evaluation.feedback,
+        covered_points: evaluation.covered_points,
+        missing_points: evaluation.missing_points,
+      };
+
+      const assessmentTitles = {
+        meets_expectations: 'Meets expectations',
+        partially_correct: 'Partially correct',
+        incorrect: 'Needs work',
+      };
+      feedbackBox.className = meetsExpectations
+        ? 'rounded-xl border border-emerald-200 bg-emerald-50/60 p-4 text-sm text-emerald-900 space-y-3'
+        : 'rounded-xl border border-amber-200 bg-amber-50/60 p-4 text-sm text-amber-950 space-y-3';
+      feedbackTitle.textContent = assessmentTitles[evaluation.assessment];
+      feedbackBody.textContent = evaluation.feedback;
+
+      const renderPoints = (section, list, points) => {
+        list.replaceChildren();
+        section.classList.toggle('hidden', points.length === 0);
+        for (const point of points) {
+          const item = document.createElement('li');
+          item.textContent = point;
+          list.appendChild(item);
+        }
+      };
+      renderPoints(coveredPointsSection, coveredPointsList, evaluation.covered_points);
+      renderPoints(missingPointsSection, missingPointsList, evaluation.missing_points);
+
+      feedbackBox.classList.remove('hidden');
+      essayAnswer.disabled = true;
+      submitBtn.classList.add('hidden');
+      nextBtn.classList.remove('hidden');
+    } catch (error) {
+      essayError.textContent =
+        error.status === 429
+          ? 'The AI per-minute response limit has been reached. This may take a little while; your answer is still here. Please submit it again shortly.'
+          : error.message;
+      essayError.classList.remove('hidden');
+      if (error.status === 429) {
+        essaySubmitLabel.textContent = 'Retry evaluation';
+      }
+    } finally {
+      essayLoading.classList.add('hidden');
+      submitBtn.disabled = false;
+      submitBtn.classList.remove('opacity-60', 'cursor-not-allowed');
+    }
+  }
+
   form.addEventListener('submit', (event) => {
     event.preventDefault();
-    const selectedInput = form.querySelector('input[name="selected_option"]:checked');
     const question = studySessionState.questions[questionIndex];
-    const correctKey = question?.correct_answer;
+    if (question?.type === 'short_essay') {
+      void submitShortEssay(question);
+      return;
+    }
 
-    if (!selectedInput || !correctKey) return;
+    const selectedInput = form.querySelector('input[name="selected_option"]:checked');
+    const correctAnswer = question?.correct_answer;
+    const isTrueFalse = question?.type === 'true_false';
+    const correctKey = isTrueFalse ? String(correctAnswer) : correctAnswer;
+
+    if (
+      !selectedInput ||
+      (isTrueFalse ? typeof correctAnswer !== 'boolean' : typeof correctAnswer !== 'string')
+    ) {
+      return;
+    }
     studySessionState.currentQuestion = question;
 
-    const chosenKey = selectedInput.value;
-    const isCorrect = chosenKey === correctKey;
+    const chosenKey = isTrueFalse ? selectedInput.value === 'true' : selectedInput.value;
+    const isCorrect = chosenKey === correctAnswer;
 
     // Record first-attempt result for the end-of-set summary
     if (!(questionIndex in studySessionState.answerResults)) {
@@ -550,20 +739,50 @@ function initQuestionForm(form) {
     feedbackBox.classList.remove('hidden');
 
     if (isCorrect) {
-      markOptionCard(chosenKey, 'correct');
+      markOptionCard(String(chosenKey), 'correct');
       feedbackBox.className =
         'rounded-xl border border-emerald-200 bg-emerald-50/60 p-4 text-sm text-emerald-900 space-y-2';
       feedbackTitle.textContent = 'Correct!';
       feedbackBody.textContent = 'Nice work — you selected the right answer.';
       incorrectActions.classList.add('hidden');
     } else {
-      markOptionCard(chosenKey, 'incorrect');
+      markOptionCard(String(chosenKey), 'incorrect');
       feedbackBox.className =
         'rounded-xl border border-red-200 bg-red-50/60 p-4 text-sm text-red-900 space-y-3';
-      feedbackTitle.textContent = 'Not quite';
-      feedbackBody.textContent =
-        'That answer is incorrect. You can try again before revealing the answer.';
+      feedbackTitle.classList.toggle('hidden', isTrueFalse);
+      feedbackTitle.textContent = isTrueFalse ? '' : 'Not quite';
+      feedbackBody.textContent = isTrueFalse
+        ? 'That answer is incorrect.'
+        : 'That answer is incorrect. You can try again before revealing the answer.';
       incorrectActions.classList.remove('hidden');
+    }
+  });
+
+  whyWrongBtn?.addEventListener('click', async () => {
+    const selectedInput = form.querySelector('input[name="selected_option"]:checked');
+    const chatForm = document.querySelector('[data-chat-form]');
+    const chatTextarea = chatForm?.querySelector('textarea[name="message"]');
+    if (
+      !selectedInput ||
+      !chatForm ||
+      !chatTextarea ||
+      chatForm.querySelector('[data-submit-btn]')?.disabled
+    ) {
+      return;
+    }
+
+    const answer = selectedInput.value === 'true' ? 'True' : 'False';
+    whyWrongBtn.disabled = true;
+    const sent = await sendAssistantChatMessage(
+      `I answered ${answer}, why is it wrong?`,
+      chatForm,
+      chatTextarea,
+      false,
+    );
+    if (sent) {
+      whyWrongBtn.classList.add('hidden');
+    } else {
+      whyWrongBtn.disabled = false;
     }
   });
 
@@ -582,13 +801,18 @@ function initQuestionForm(form) {
   // 3. Reveal the correct answer on demand
   revealBtn?.addEventListener('click', () => {
     const question = studySessionState.questions[questionIndex];
-    const correctKey = question?.correct_answer;
-    if (!correctKey) return;
+    const correctAnswer = question?.correct_answer;
+    const isTrueFalse = question?.type === 'true_false';
+    if (isTrueFalse ? typeof correctAnswer !== 'boolean' : typeof correctAnswer !== 'string') {
+      return;
+    }
 
     studySessionState.currentQuestion = question;
-    markOptionCard(correctKey, 'correct');
+    markOptionCard(String(correctAnswer), 'correct');
     incorrectActions.classList.add('hidden');
-    feedbackBody.textContent = `The correct answer is ${correctKey}.`;
+    feedbackBody.textContent = `The correct answer is ${
+      isTrueFalse ? (correctAnswer ? 'True' : 'False') : correctAnswer
+    }.`;
   });
 
   // 4. Advance to next question, or show the end-of-set summary

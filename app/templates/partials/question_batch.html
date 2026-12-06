@@ -1,0 +1,12 @@
+{% for q in questions %}
+  {% set question_index = loop.index0 %}
+  {% set question_number = loop.index %}
+  {% set question_count = loop.length %}
+  {% if q.type == "multiple_choice" %}
+    {% include "partials/question_multiple_choice.html" with context %}
+  {% elif q.type == "true_false" %}
+    {% include "partials/question_true_false.html" with context %}
+  {% elif q.type == "short_essay" %}
+    {% include "partials/question_short_essay.html" with context %}
+  {% endif %}
+{% endfor %}

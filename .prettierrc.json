@@ -15,7 +15,7 @@
   "overrides": [
     {
       "files": [
-        "templates/**/*.html",
+        "app/templates/**/*.html",
         "*.jinja",
         "*.jinja2",
         "*.j2"
