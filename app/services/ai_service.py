@@ -13,6 +13,7 @@ from app.prompts.user_actions import (
 )
 from app.prompts.question_types import (
     EVALUATE_SHORT_ESSAY_PROMPT,
+    GENERATE_MIXED_PROMPT,
     GENERATE_MULTIPLE_CHOICE_PROMPT,
     GENERATE_SHORT_ESSAY_PROMPT,
     GENERATE_TRUE_FALSE_PROMPT,
@@ -30,7 +31,7 @@ MAX_QUESTION_RETURN_TOKENS = 4000
 MAX_CONTENT_LENGTH = 40000
 MAX_HISTORY_MESSAGES = 20
 USER_ACTIONS = ["setup_assistant"]
-QUESTION_TYPES = ["multiple_choice", "true_false", "short_essay"]
+QUESTION_TYPES = ["multiple_choice", "true_false", "short_essay", "mixed"]
 CHALLENGE_LEVELS = {"easy", "medium", "hard"}
 CHALLENGE_LEVEL_GUIDANCE = {
     "easy": (
@@ -63,10 +64,19 @@ SHORT_ESSAY_CHALLENGE_LEVEL_GUIDANCE = {
         "new scenario, requiring multiple reasoning steps."
     ),
 }
+MIXED_CHALLENGE_LEVEL_GUIDANCE = {
+    "easy": "Test recall of clear facts using the most suitable question format.",
+    "medium": "Ask for explanations or comparisons using formats suited to the material.",
+    "hard": (
+        "Connect supported ideas or apply explicitly taught principles, using the format best "
+        "suited to each question."
+    ),
+}
 QUESTION_TYPE_CHALLENGE_GUIDANCE = {
     "multiple_choice": CHALLENGE_LEVEL_GUIDANCE,
     "true_false": TRUE_FALSE_CHALLENGE_LEVEL_GUIDANCE,
     "short_essay": SHORT_ESSAY_CHALLENGE_LEVEL_GUIDANCE,
+    "mixed": MIXED_CHALLENGE_LEVEL_GUIDANCE,
 }
 
 INSUFFICIENT_CONTENT_ERROR = "Error: User material does not contain sufficient content for question creation."
@@ -298,6 +308,10 @@ async def generate_questions(
         result, error = validate_short_essay(result)
         if error:
             return None, (error, 502)
+    elif question_type == "mixed":
+        result, error = validate_mixed_questions(result)
+        if error:
+            return None, (error, 502)
 
     return result, None
 
@@ -309,6 +323,8 @@ def get_question_prompt(question_type: str) -> str:
         return GENERATE_TRUE_FALSE_PROMPT
     if question_type == "short_essay":
         return GENERATE_SHORT_ESSAY_PROMPT
+    if question_type == "mixed":
+        return GENERATE_MIXED_PROMPT
     return DEFAULT_SYSTEM_PROMPT
 
 
@@ -466,6 +482,39 @@ def validate_short_essay(response):
             "expected_answer": expected_answer,
             "key_points": [point.strip() for point in key_points],
         })
+
+    return validated_questions, None
+
+
+def validate_mixed_questions(response):
+    """Validate a mixed batch by dispatching each item to its format validator."""
+    questions, error = _parse_question_response(response, "mixed-format")
+    if error:
+        return None, error
+
+    validators = {
+        "multiple_choice": validate_multiple_choice,
+        "true_false": validate_true_false,
+        "short_essay": validate_short_essay,
+    }
+    validated_questions = []
+    for index, question_data in enumerate(questions, start=1):
+        if not isinstance(question_data, dict):
+            return None, "Error: AI returned an invalid JSON structure."
+
+        question_type = question_data.get("type")
+        if not isinstance(question_type, str):
+            return None, "Error: AI returned a mixed question with an unsupported type."
+        validator = validators.get(question_type)
+        if validator is None:
+            return None, "Error: AI returned a mixed question with an unsupported type."
+
+        question_data = dict(question_data)
+        question_data.setdefault("id", index)
+        validated, error = validator(json.dumps([question_data], ensure_ascii=False))
+        if error:
+            return None, error
+        validated_questions.extend(validated)
 
     return validated_questions, None
 

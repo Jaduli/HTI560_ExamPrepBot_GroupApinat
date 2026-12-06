@@ -183,6 +183,61 @@ class GenerateQuestionsRouteTests(unittest.TestCase):
         self.assertIn("name=\"essay_answer\"", response.json["html"])
         self.assertIn("Explain why seasons change.", response.json["html"])
 
+    def test_mixed_questions_keep_their_types_and_render_the_matching_partials(self):
+        questions = [
+            {
+                "id": 1,
+                "type": "multiple_choice",
+                "question": "Which option is supported?",
+                "options": {
+                    "A": "Supported",
+                    "B": "Unsupported",
+                    "C": "Contradictory",
+                    "D": "Unrelated",
+                },
+                "correct_answer": "A",
+            },
+            {
+                "id": 2,
+                "type": "true_false",
+                "question": "Water freezes at 0 degrees Celsius.",
+                "correct_answer": True,
+            },
+            {
+                "id": 3,
+                "type": "short_essay",
+                "question": "Explain why seasons change.",
+                "expected_answer": "Earth's axial tilt changes sunlight.",
+                "key_points": ["Earth's axis is tilted.", "The tilt changes sunlight angle."],
+            },
+        ]
+
+        async def generate_question(chunk, question_type, challenge_level, previous_questions):
+            self.assertEqual(chunk, "study chunk")
+            self.assertEqual(question_type, "mixed")
+            self.assertEqual(challenge_level, "medium")
+            self.assertEqual(previous_questions, [])
+            return [question.copy() for question in questions], None
+
+        with (
+            patch.object(actions, "clean_study_text", return_value="cleaned study text"),
+            patch.object(actions, "chunk_text", return_value=["study chunk"]),
+            patch.object(actions, "generate_question_response", side_effect=generate_question),
+        ):
+            response = self.client.post(
+                "/api/generate_questions",
+                data={"question_type": "mixed", "file_text": "study text"},
+            )
+
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(
+            [question["type"] for question in response.json["reply"]],
+            ["multiple_choice", "true_false", "short_essay"],
+        )
+        self.assertIn("Choose one answer.", response.json["html"])
+        self.assertIn("Is this statement true or false?", response.json["html"])
+        self.assertIn("name=\"essay_answer\"", response.json["html"])
+
     def test_essay_evaluation_route_returns_structured_feedback(self):
         question = {
             "id": 1,
@@ -408,6 +463,85 @@ class GenerateQuestionsPromptTests(unittest.TestCase):
         self.assertIsNone(error)
         self.assertEqual(questions[0]["type"], "short_essay")
         self.assertEqual(len(questions[0]["key_points"]), 2)
+
+    def test_mixed_generation_uses_discriminated_schemas_and_validates_each_format(self):
+        response = json.dumps(
+            [
+                {
+                    "id": 1,
+                    "type": "multiple_choice",
+                    "question": "Which option is supported?",
+                    "options": {
+                        "A": "Supported",
+                        "B": "Unsupported",
+                        "C": "Contradictory",
+                        "D": "Unrelated",
+                    },
+                    "correct_answer": "A",
+                },
+                {
+                    "id": 2,
+                    "type": "true_false",
+                    "question": "Water freezes at 0 degrees Celsius.",
+                    "correct_answer": False,
+                },
+                {
+                    "id": 3,
+                    "type": "short_essay",
+                    "question": "Explain why seasons change.",
+                    "expected_answer": "Earth's axial tilt changes sunlight.",
+                    "key_points": ["Earth's axis is tilted.", "The tilt changes sunlight angle."],
+                },
+            ]
+        )
+        captured_prompt = []
+        captured_messages = []
+
+        async def run_inference(system_prompt, messages, max_tokens):
+            captured_prompt.append(system_prompt)
+            captured_messages.extend(messages)
+            return response, None
+
+        with patch.object(ai_service, "_run_inference", side_effect=run_inference):
+            questions, error = asyncio.run(
+                ai_service.generate_questions(
+                    "Earth's axial tilt and the angle of sunlight change through the year.",
+                    "mixed",
+                    challenge_level="hard",
+                )
+            )
+
+        self.assertIsNone(error)
+        self.assertEqual(
+            [question["type"] for question in questions],
+            ["multiple_choice", "true_false", "short_essay"],
+        )
+        self.assertIn("Do not force a format", captured_prompt[0])
+        self.assertIn("type", captured_prompt[0])
+        self.assertIn("format best suited to each question.", captured_messages[-1]["content"])
+        self.assertIn("Connect supported ideas", captured_messages[-1]["content"])
+
+    def test_mixed_validator_rejects_unsupported_and_malformed_types(self):
+        unsupported, unsupported_error = ai_service.validate_mixed_questions(
+            json.dumps([{"id": 1, "type": "mixed", "question": "A question."}])
+        )
+        malformed, malformed_error = ai_service.validate_mixed_questions(
+            json.dumps(
+                [
+                    {
+                        "id": 1,
+                        "type": "true_false",
+                        "question": "The statement is true.",
+                        "correct_answer": "true",
+                    }
+                ]
+            )
+        )
+
+        self.assertIsNone(unsupported)
+        self.assertIn("unsupported type", unsupported_error)
+        self.assertIsNone(malformed)
+        self.assertIn("invalid true/false question", malformed_error)
 
     def test_short_essay_evaluation_returns_validated_rubric_feedback(self):
         response = json.dumps(

@@ -204,7 +204,7 @@ async function handleSetupFormSubmit(event) {
 
   try {
     studySessionState.questionType = format;
-    const data = ['multiple_choice', 'true_false', 'short_essay'].includes(format)
+    const data = ['multiple_choice', 'true_false', 'short_essay', 'mixed'].includes(format)
       ? await submitToQuestionApi({
           questionType: format,
           challengeLevel,
