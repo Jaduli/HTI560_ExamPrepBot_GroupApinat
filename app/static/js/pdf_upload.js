@@ -1,8 +1,6 @@
 const MAX_PDF_BYTES = 10 * 1024 * 1024; // 10 MB (matches backend MAX_PDF_SIZE)
+const LARGE_FILE_HINT_BYTES = 1 * 1024 * 1024; // 1 MB
 
-/**
- * Formats byte size into a human-readable string (e.g., "2.4 MB").
- */
 function formatFileSize(bytes) {
   if (bytes < 1024) return `${bytes} B`;
   if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`;
@@ -11,9 +9,6 @@ function formatFileSize(bytes) {
 
 const PPTX_MIME = 'application/vnd.openxmlformats-officedocument.presentationml.presentation';
 
-/**
- * Validates that a file is a non-empty PDF or PowerPoint (.pptx) file within the 10 MB limit.
- */
 function validatePdfFile(file) {
   if (!file) {
     return { valid: false, message: 'No file selected.' };
@@ -26,7 +21,8 @@ function validatePdfFile(file) {
   if (name.endsWith('.ppt')) {
     return {
       valid: false,
-      message: 'Old PowerPoint files (.ppt) are not supported. Save the file as .pptx and try again.',
+      message:
+        'Old PowerPoint files (.ppt) are not supported. Save the file as .pptx and try again.',
     };
   }
 
@@ -45,11 +41,8 @@ function validatePdfFile(file) {
   return { valid: true, message: '' };
 }
 
-/**
- * Updates the dropzone UI to display the selected PDF's name and size.
- */
 function renderSelectedState(elements, file) {
-  const { dropzone, emptyView, selectedView, filenameEl, filesizeEl, errorEl } = elements;
+  const { dropzone, emptyView, selectedView, filenameEl, filesizeEl, errorEl, hintEl } = elements;
 
   filenameEl.textContent = file.name;
   filesizeEl.textContent = formatFileSize(file.size);
@@ -63,13 +56,21 @@ function renderSelectedState(elements, file) {
 
   errorEl.textContent = '';
   errorEl.classList.add('hidden');
+
+  if (hintEl) {
+    if (file.size >= LARGE_FILE_HINT_BYTES) {
+      hintEl.textContent = 'Large file detected — it will be cleaned and processed in sections.';
+      hintEl.classList.remove('hidden');
+    } else {
+      hintEl.textContent = '';
+      hintEl.classList.add('hidden');
+    }
+  }
 }
 
-/**
- * Clears the file input and restores the dropzone to its initial state.
- */
 function resetDropzone(elements, errorMessage = '') {
-  const { dropzone, input, emptyView, selectedView, filenameEl, filesizeEl, errorEl } = elements;
+  const { dropzone, input, emptyView, selectedView, filenameEl, filesizeEl, errorEl, hintEl } =
+    elements;
 
   input.value = '';
   filenameEl.textContent = '';
@@ -81,6 +82,11 @@ function resetDropzone(elements, errorMessage = '') {
 
   dropzone.classList.remove('border-solid', 'border-gray-900', 'bg-white', 'bg-gray-100');
   dropzone.classList.add('border-dashed', 'bg-gray-50');
+
+  if (hintEl) {
+    hintEl.textContent = '';
+    hintEl.classList.add('hidden');
+  }
 
   if (errorMessage) {
     dropzone.classList.remove('border-gray-300');
@@ -95,9 +101,6 @@ function resetDropzone(elements, errorMessage = '') {
   }
 }
 
-/**
- * Binds change, drag-and-drop, replace, and remove handlers to a dropzone.
- */
 function initPdfDropzone(dropzone) {
   if (dropzone.dataset.initialized === 'true') return;
   dropzone.dataset.initialized = 'true';
@@ -112,9 +115,9 @@ function initPdfDropzone(dropzone) {
     changeBtn: dropzone.querySelector('[data-pdf-change]'),
     removeBtn: dropzone.querySelector('[data-pdf-remove]'),
     errorEl: dropzone.parentElement.querySelector('[data-pdf-error]'),
+    hintEl: dropzone.parentElement.querySelector('[data-pdf-hint]'),
   };
 
-  // Handle file selection via click or drop
   elements.input.addEventListener('change', () => {
     const file = elements.input.files?.[0];
     if (!file) {
@@ -131,7 +134,6 @@ function initPdfDropzone(dropzone) {
     renderSelectedState(elements, file);
   });
 
-  // Visual highlight while dragging a file over the dropzone
   elements.input.addEventListener('dragenter', () => {
     dropzone.classList.add('border-gray-900', 'bg-gray-100');
   });
@@ -147,7 +149,6 @@ function initPdfDropzone(dropzone) {
     dropzone.classList.remove('bg-gray-100');
   });
 
-  // Explicit "Replace" and "Remove" button actions
   elements.changeBtn.addEventListener('click', () => {
     elements.input.click();
   });
@@ -157,7 +158,6 @@ function initPdfDropzone(dropzone) {
   });
 }
 
-// Initialize on initial page load AND after any HTMX partial swap
 function bindAllPdfDropzones(root = document) {
   root.querySelectorAll('[data-pdf-dropzone]').forEach(initPdfDropzone);
 }

@@ -5,19 +5,22 @@ const studySessionState = {
   currentQuestion: null,
   questions: [],
   currentQuestionIndex: 0,
-  questionCount: 1,
+  challengeLevel: 'medium',
+  answerResults: {}, // { [questionIndex]: { question, isCorrect, chosenKey, correctKey } }
+  askedQuestions: [], // Question stems already seen in this session
+  nextChunkOffset: 0,
+  initialSetupHtml: '',
 };
 
-/**
- * Sends a multipart/form-data POST request to /api/chat and returns the parsed JSON payload.
- *
- * Expected FormData fields by backend /api/chat:
- * - message (required non-empty string)
- * - user_action (optional string: "" or "setup_assistant")
- * - message_history (required valid JSON array string, e.g. "[]")
- * - file (optional File object)
- * - file_text (optional string fallback if file is omitted)
- */
+const challengeGuidance = {
+  easy: 'Ask for direct recall of one clearly stated fact, requiring one reasoning step.',
+  medium: 'Ask the student to explain or compare related ideas explicitly covered in the material.',
+  hard: [
+    'Ask the student to connect multiple supported ideas or apply a principle taught in the material',
+    'to a new scenario, requiring multiple reasoning steps.',
+  ].join(' '),
+};
+
 async function submitToChatApi({
   message,
   userAction = '',
@@ -31,15 +34,26 @@ async function submitToChatApi({
   formData.append('user_action', userAction);
   formData.append('message_history', JSON.stringify(messageHistory));
 
-  if (pdfFile instanceof File && pdfFile.size > 0) {
+  const hasQuestionSourceMaterial =
+    !userAction && typeof currentQuestion?.source_material === 'string';
+  const contextText = hasQuestionSourceMaterial
+    ? currentQuestion.source_material
+    : pdfText;
+
+  if (hasQuestionSourceMaterial) {
+    if (contextText) {
+      formData.append('file_text', contextText);
+    }
+  } else if (pdfFile instanceof File && pdfFile.size > 0) {
     formData.append('file', pdfFile);
-  } else if (pdfText) {
-    formData.append('file_text', pdfText);
+  } else if (contextText) {
+    formData.append('file_text', contextText);
   }
 
-  // Include active question context for standard tutor chat turns
   if (currentQuestion && !userAction) {
-    formData.append('current_question', JSON.stringify(currentQuestion));
+    const questionForChat = { ...currentQuestion };
+    delete questionForChat.source_material;
+    formData.append('current_question', JSON.stringify(questionForChat));
   }
 
   const response = await fetch('/api/chat', {
@@ -53,8 +67,7 @@ async function submitToChatApi({
     throw new Error(data.error || `Request failed with status ${response.status}`);
   }
 
-  // Persist extracted PDF text so follow-up messages don't need to re-upload the PDF
-  if (data.extracted_file_text) {
+  if (data.extracted_file_text && !hasQuestionSourceMaterial) {
     studySessionState.extractedPdfText = data.extracted_file_text;
   }
 
@@ -63,13 +76,20 @@ async function submitToChatApi({
 
 async function submitToQuestionApi({
   questionType,
-  numberOfQuestions = studySessionState.questionCount,
+  challengeLevel = studySessionState.challengeLevel,
   pdfFile = null,
   pdfText = studySessionState.extractedPdfText,
+  previousQuestions = studySessionState.askedQuestions,
+  chunkOffset = studySessionState.nextChunkOffset,
 }) {
   const formData = new FormData();
   formData.append('question_type', questionType);
-  formData.append('number_of_questions', String(numberOfQuestions));
+  formData.append('challenge_level', challengeLevel);
+  formData.append('chunk_offset', String(chunkOffset));
+
+  if (previousQuestions.length > 0) {
+    formData.append('previous_questions', JSON.stringify(previousQuestions));
+  }
 
   if (pdfFile instanceof File && pdfFile.size > 0) {
     formData.append('file', pdfFile);
@@ -94,12 +114,10 @@ async function submitToQuestionApi({
   return data;
 }
 
-/**
- * Toggles disabled state and spinner visibility on a form's submit button.
- */
 function setFormLoading(form, isLoading) {
   const submitBtn = form.querySelector('[data-submit-btn]');
   const spinner = form.querySelector('[data-submit-spinner]');
+  const loadingMessage = form.querySelector('[data-submit-loading-message]');
 
   if (submitBtn) {
     submitBtn.disabled = isLoading;
@@ -109,11 +127,11 @@ function setFormLoading(form, isLoading) {
   if (spinner) {
     spinner.classList.toggle('hidden', !isLoading);
   }
+  if (loadingMessage) {
+    loadingMessage.classList.toggle('hidden', !isLoading);
+  }
 }
 
-/**
- * Displays or clears an inline error banner inside a form.
- */
 function setFormError(form, errorMessage = '') {
   const errorBox = form.querySelector('[data-form-error]');
   if (!errorBox) return;
@@ -122,9 +140,25 @@ function setFormError(form, errorMessage = '') {
   errorBox.classList.toggle('hidden', !errorMessage);
 }
 
-/**
- * Handles submission of the PDF / Practice Setup form.
- */
+function startQuestionBatch(data) {
+  studySessionState.questions = data.reply;
+  studySessionState.currentQuestion = data.reply[0] || null;
+  studySessionState.currentQuestionIndex = 0;
+  studySessionState.answerResults = {};
+  studySessionState.messageHistory = [];
+
+  if (typeof data.next_chunk_offset === 'number') {
+    studySessionState.nextChunkOffset = data.next_chunk_offset;
+  }
+
+  const newStems = data.reply
+    .map((q) => q?.question)
+    .filter((stem) => typeof stem === 'string' && stem.trim());
+  studySessionState.askedQuestions.push(...newStems);
+
+  renderGeneratedQuestion(data.html);
+}
+
 async function handleSetupFormSubmit(event) {
   event.preventDefault();
   const form = event.currentTarget;
@@ -133,13 +167,16 @@ async function handleSetupFormSubmit(event) {
   const fileInput = form.querySelector('[data-pdf-input]');
   const pdfFile = fileInput?.files?.[0] || null;
   const format = form.querySelector('input[name="format"]:checked')?.value || 'multiple_choice';
-  const numQuestions = form.querySelector('select[name="num_questions"]')?.value || '10';
-  const difficulty = form.querySelector('select[name="difficulty"]')?.value || 'medium';
+  const challengeLevel = form.querySelector('select[name="challenge_level"]')?.value || 'medium';
 
   if (!pdfFile && !studySessionState.extractedPdfText) {
     setFormError(form, 'Please upload a PDF or PowerPoint file before continuing.');
     return;
   }
+
+  studySessionState.challengeLevel = challengeLevel;
+  studySessionState.askedQuestions = [];
+  studySessionState.nextChunkOffset = 0;
 
   setFormLoading(form, true);
 
@@ -148,23 +185,25 @@ async function handleSetupFormSubmit(event) {
       format === 'multiple_choice'
         ? await submitToQuestionApi({
             questionType: format,
-            numberOfQuestions: Number(numQuestions),
+            challengeLevel,
             pdfFile,
+            previousQuestions: [],
+            chunkOffset: 0,
           })
         : await submitToChatApi({
-            message: `Generate a ${difficulty} ${format.replace('_', ' ')} practice question (${numQuestions} question session) based on the uploaded study material.`,
+            message: [
+              `Generate a ${format.replace('_', ' ')} practice question at the ${challengeLevel} challenge level`,
+              'based on the uploaded study material.',
+              challengeGuidance[challengeLevel],
+              'Keep the question clear, use only information supported by the material, and do not make it challenging through trick wording.',
+              'If the material cannot support this level, create a simpler supported question.',
+            ].join(' '),
             pdfFile,
             userAction: '',
           });
 
-    // If the server provided pre-rendered HTML, inject it
     if (data.html) {
-      studySessionState.questions = data.reply;
-      studySessionState.questionCount = Number(numQuestions);
-      studySessionState.currentQuestion = data.reply[0];
-      studySessionState.currentQuestionIndex = 0;
-      studySessionState.messageHistory = [];
-      renderGeneratedQuestion(data.html);
+      startQuestionBatch(data);
     } else {
       appendChatBubble('assistant', String(data.reply));
     }
@@ -175,9 +214,6 @@ async function handleSetupFormSubmit(event) {
   }
 }
 
-/**
- * Handles submission of the "Message your assistant" sidebar form.
- */
 async function handleAssistantChatSubmit(event) {
   event.preventDefault();
   const form = event.currentTarget;
@@ -194,15 +230,12 @@ async function handleAssistantChatSubmit(event) {
   try {
     const data = await submitToChatApi({
       message: userMessage,
-      // Setup assistant only helps with session setup; once a question is
-      // active, use the standard tutor reply.
       userAction: studySessionState.currentQuestion ? '' : 'setup_assistant',
     });
 
     const replyText =
       typeof data.reply === 'string' ? data.reply : JSON.stringify(data.reply, null, 2);
 
-    // Record turn in history for subsequent messages
     studySessionState.messageHistory.push(
       { role: 'user', content: userMessage },
       { role: 'assistant', content: replyText },
@@ -216,9 +249,6 @@ async function handleAssistantChatSubmit(event) {
   }
 }
 
-/**
- * Appends a safe text chat bubble to #chat-container.
- */
 function appendChatBubble(role, text) {
   const container = document.getElementById('chat-container');
   if (!container) return;
@@ -244,27 +274,21 @@ function appendChatBubble(role, text) {
   container.scrollTop = container.scrollHeight;
 }
 
-/**
- * Clears the chat log (setup or previous-question messages are no longer
- * relevant) and leaves a short starter message for the current question.
- */
-function resetChatForQuestion() {
+function resetChatForQuestion(
+  message = 'Ask me for a hint or an explanation about this question.',
+) {
   const container = document.getElementById('chat-container');
   if (!container) return;
 
   container.replaceChildren();
-  appendChatBubble('assistant', 'Ask me for a hint or an explanation about this question.');
+  appendChatBubble('assistant', message);
 }
 
-/**
- * Injects server-rendered question HTML and binds answer-checking handlers.
- */
 function renderGeneratedQuestion(htmlString) {
   const target = document.getElementById('setup-form-container');
   if (!target || !htmlString) return;
 
   target.innerHTML = htmlString;
-
   resetChatForQuestion();
 
   showQuestion(0);
@@ -282,9 +306,167 @@ function showQuestion(index) {
   studySessionState.currentQuestion = studySessionState.questions[index] || null;
 }
 
-/**
- * Wires up Submit, Try again, Show answer, and Next question interactions.
- */
+function returnToBeginning() {
+  const target = document.getElementById('setup-form-container');
+  if (!target || !studySessionState.initialSetupHtml) {
+    window.location.reload();
+    return;
+  }
+
+  studySessionState.extractedPdfText = '';
+  studySessionState.messageHistory = [];
+  studySessionState.currentQuestion = null;
+  studySessionState.questions = [];
+  studySessionState.currentQuestionIndex = 0;
+  studySessionState.answerResults = {};
+  studySessionState.askedQuestions = [];
+  studySessionState.nextChunkOffset = 0;
+
+  target.innerHTML = studySessionState.initialSetupHtml;
+
+  const setupForm = target.querySelector('[data-setup-form]');
+  if (setupForm) {
+    setupForm.addEventListener('submit', handleSetupFormSubmit);
+  }
+  if (typeof bindAllPdfDropzones === 'function') {
+    bindAllPdfDropzones(target);
+  }
+
+  resetChatForQuestion('Upload new study material whenever you are ready to practice.');
+}
+
+function renderQuizSummary() {
+  const target = document.getElementById('setup-form-container');
+  if (!target) return;
+
+  const total = studySessionState.questions.length;
+  const results = Object.values(studySessionState.answerResults);
+  const wrongItems = results.filter((item) => !item.isCorrect);
+  const correctCount = total - wrongItems.length;
+  const wrongCount = wrongItems.length;
+
+  let focusHtml = '';
+  if (wrongCount === 0) {
+    focusHtml = `
+      <div class="rounded-xl border border-emerald-200 bg-emerald-50/60 p-4 text-sm text-emerald-900">
+        <p class="font-bold">Great work — you answered every question correctly on the first try.</p>
+        <p class="text-xs mt-1">Try generating a new set of questions or choosing a higher challenge level to test yourself further.</p>
+      </div>
+    `;
+  } else {
+    const missedListHtml = wrongItems
+      .map((item) => {
+        const correctText = item.question.options?.[item.correctKey] || '';
+        return `
+          <li class="rounded-xl border border-gray-200 bg-white p-4 space-y-1.5">
+            <p class="text-sm font-semibold text-gray-900">${escapeHtml(item.question.question)}</p>
+            <p class="text-xs text-emerald-700 font-medium">
+              Correct answer: ${escapeHtml(item.correctKey)}. ${escapeHtml(correctText)}
+            </p>
+          </li>
+        `;
+      })
+      .join('');
+
+    focusHtml = `
+      <div class="space-y-3">
+        <div>
+          <h3 class="text-sm font-semibold text-gray-900">What to focus on</h3>
+          <p class="text-xs text-gray-500 mt-0.5">
+            Review the concepts behind the ${wrongCount === 1 ? 'question' : 'questions'} you missed:
+          </p>
+        </div>
+        <ul class="space-y-2.5">${missedListHtml}</ul>
+      </div>
+    `;
+  }
+
+  studySessionState.currentQuestion = null;
+
+  target.innerHTML = `
+    <div class="space-y-6">
+      <header>
+        <span class="text-xs font-semibold uppercase tracking-wider text-gray-500">Set complete</span>
+        <h2 class="text-2xl font-bold tracking-tight text-gray-900 mt-1">Practice summary</h2>
+        <p class="text-sm text-gray-600 mt-1">
+          You got <span class="font-semibold text-gray-900">${correctCount} of ${total}</span> right on your first try
+          (${wrongCount} wrong).
+        </p>
+      </header>
+
+      <div class="grid grid-cols-2 gap-3">
+        <div class="rounded-xl border border-gray-200 bg-gray-50 p-4">
+          <p class="text-xs font-medium text-gray-500">Correct</p>
+          <p class="text-2xl font-bold text-emerald-700 mt-1">${correctCount}</p>
+        </div>
+        <div class="rounded-xl border border-gray-200 bg-gray-50 p-4">
+          <p class="text-xs font-medium text-gray-500">Wrong</p>
+          <p class="text-2xl font-bold text-red-600 mt-1">${wrongCount}</p>
+        </div>
+      </div>
+
+      ${focusHtml}
+
+      <p data-summary-error role="alert" class="hidden text-xs font-medium text-red-600"></p>
+
+      <div class="pt-4 border-t border-gray-100 flex flex-wrap items-center justify-between gap-3">
+        <button
+          type="button"
+          data-return-start-btn
+          class="text-sm font-semibold text-gray-700 hover:text-gray-900 px-4 py-2.5 rounded-xl border border-gray-300 hover:bg-gray-50 transition-colors"
+        >
+          Return to beginning
+        </button>
+
+        <button
+          type="button"
+          data-generate-more-btn
+          class="bg-gray-900 hover:bg-black text-white font-medium text-sm px-6 py-2.5 rounded-xl transition-colors shadow-sm"
+        >
+          Generate new questions
+        </button>
+      </div>
+    </div>
+  `;
+
+  resetChatForQuestion(
+    wrongCount > 0
+      ? 'Want me to explain any of the questions you missed?'
+      : 'Nice job on that set! Ask me if you want to dive deeper into any topic from your notes.',
+  );
+
+  const returnBtn = target.querySelector('[data-return-start-btn]');
+  const generateMoreBtn = target.querySelector('[data-generate-more-btn]');
+  const summaryError = target.querySelector('[data-summary-error]');
+
+  returnBtn?.addEventListener('click', returnToBeginning);
+
+  generateMoreBtn?.addEventListener('click', async () => {
+    generateMoreBtn.disabled = true;
+    generateMoreBtn.textContent = 'Generating...';
+    summaryError.textContent = '';
+    summaryError.classList.add('hidden');
+
+    try {
+      const data = await submitToQuestionApi({
+        questionType: 'multiple_choice',
+        challengeLevel: studySessionState.challengeLevel,
+        previousQuestions: studySessionState.askedQuestions,
+        chunkOffset: studySessionState.nextChunkOffset,
+      });
+
+      if (data.html) {
+        startQuestionBatch(data);
+      }
+    } catch (error) {
+      summaryError.textContent = error.message;
+      summaryError.classList.remove('hidden');
+      generateMoreBtn.disabled = false;
+      generateMoreBtn.textContent = 'Generate new questions';
+    }
+  });
+}
+
 function initQuestionForm(form) {
   const submitBtn = form.querySelector('[data-submit-answer-btn]');
   const nextBtn = form.querySelector('[data-next-question-btn]');
@@ -351,6 +533,16 @@ function initQuestionForm(form) {
     const chosenKey = selectedInput.value;
     const isCorrect = chosenKey === correctKey;
 
+    // Record first-attempt result for the end-of-set summary
+    if (!(questionIndex in studySessionState.answerResults)) {
+      studySessionState.answerResults[questionIndex] = {
+        question,
+        isCorrect,
+        chosenKey,
+        correctKey,
+      };
+    }
+
     resetCards();
     setInputsDisabled(true);
     submitBtn.classList.add('hidden');
@@ -399,36 +591,14 @@ function initQuestionForm(form) {
     feedbackBody.textContent = `The correct answer is ${correctKey}.`;
   });
 
-  // 4. Generate another question using the cached PDF text
-  nextBtn?.addEventListener('click', async () => {
-    nextBtn.disabled = true;
-    nextBtn.textContent = 'Loading next...';
-
-    try {
-      if (questionIndex + 1 < studySessionState.questions.length) {
-        showQuestion(questionIndex + 1);
-        return;
-      }
-
-      const data = await submitToQuestionApi({
-        questionType: 'multiple_choice',
-        numberOfQuestions: studySessionState.questionCount,
-      });
-
-      if (data.html) {
-        studySessionState.questions = data.reply;
-        studySessionState.currentQuestion = data.reply[0];
-        studySessionState.currentQuestionIndex = 0;
-        studySessionState.messageHistory = [];
-        renderGeneratedQuestion(data.html);
-      }
-    } catch (error) {
-      feedbackBox.classList.remove('hidden');
-      feedbackTitle.textContent = 'Could not load next question';
-      feedbackBody.textContent = error.message;
-      nextBtn.disabled = false;
-      nextBtn.textContent = 'Next question →';
+  // 4. Advance to next question, or show the end-of-set summary
+  nextBtn?.addEventListener('click', () => {
+    if (questionIndex + 1 < studySessionState.questions.length) {
+      showQuestion(questionIndex + 1);
+      return;
     }
+
+    renderQuizSummary();
   });
 }
 
@@ -438,8 +608,12 @@ function escapeHtml(str) {
   return div.innerHTML;
 }
 
-// Bind handlers on page load
 document.addEventListener('DOMContentLoaded', () => {
+  const setupContainer = document.getElementById('setup-form-container');
+  if (setupContainer) {
+    studySessionState.initialSetupHtml = setupContainer.innerHTML;
+  }
+
   const setupForm = document.querySelector('[data-setup-form]');
   if (setupForm) {
     setupForm.addEventListener('submit', handleSetupFormSubmit);
@@ -449,12 +623,11 @@ document.addEventListener('DOMContentLoaded', () => {
   if (chatForm) {
     chatForm.addEventListener('submit', handleAssistantChatSubmit);
 
-    // Enter sends the message; Shift+Enter inserts a newline
     const chatTextarea = chatForm.querySelector('textarea[name="message"]');
     chatTextarea?.addEventListener('keydown', (event) => {
       if (event.key !== 'Enter' || event.shiftKey || event.isComposing) return;
       event.preventDefault();
-      if (chatForm.querySelector('[data-submit-btn]')?.disabled) return; // request in flight
+      if (chatForm.querySelector('[data-submit-btn]')?.disabled) return;
       chatForm.requestSubmit();
     });
   }

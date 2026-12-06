@@ -4,35 +4,12 @@
 </header>
 
 <form data-setup-form class="flex flex-col gap-8">
-  <!-- Tabs -->
+  <!-- Upload Area -->
   <div>
-    <!-- <div class="flex gap-6 border-b border-gray-200 mb-6">
-      <button
-        type="button"
-        class="pb-3 text-sm font-medium text-gray-500 hover:text-gray-900 transition-colors"
-      >
-        Enter a topic
-      </button>
-      <button
-        type="button"
-        class="pb-3 text-sm font-medium text-gray-500 hover:text-gray-900 transition-colors"
-      >
-        Paste notes
-      </button>
-      <button
-        type="button"
-        class="pb-3 text-sm font-semibold text-gray-900 border-b-2 border-gray-900"
-      >
-        Upload PDF
-      </button>
-    </div> -->
-
-    <!-- PDF Upload Area -->
     <div
       data-pdf-dropzone
       class="relative border-2 border-dashed border-gray-300 rounded-xl p-8 bg-gray-50 hover:bg-gray-100 transition-colors group"
     >
-      <!-- Full-area file input (z-10) -->
       <input
         type="file"
         name="file"
@@ -43,7 +20,7 @@
         class="absolute inset-0 z-10 w-full h-full opacity-0 cursor-pointer"
       />
 
-      <!-- Default State (pointer-events-none prevents dragleave flicker over child elements) -->
+      <!-- Default State -->
       <div
         data-pdf-empty
         class="flex flex-col items-center justify-center text-center pointer-events-none"
@@ -64,7 +41,7 @@
         <p class="text-xs text-gray-500 mt-1">PDF or PowerPoint (.pptx) files up to 10MB</p>
       </div>
 
-      <!-- Selected File State (hidden until a valid PDF or PowerPoint file is chosen) -->
+      <!-- Selected File State -->
       <div data-pdf-selected class="hidden items-center justify-between gap-4">
         <div class="flex items-center gap-3 min-w-0 pointer-events-none">
           <div
@@ -80,12 +57,11 @@
             </svg>
           </div>
           <div class="min-w-0">
-            <p data-pdf-filename class="text-sm font-semibold text-gray-900 truncate"></p>
+            <p data-pdf-filename class="text-sm font-semibold text-gray-900 break-all"></p>
             <p data-pdf-filesize class="text-xs text-gray-500 mt-0.5"></p>
           </div>
         </div>
 
-        <!-- z-20 keeps action buttons clickable above the file input overlay -->
         <div class="relative z-20 flex items-center gap-2 shrink-0">
           <button
             type="button"
@@ -106,13 +82,14 @@
       </div>
     </div>
 
-    <!-- Validation Error Feedback -->
+    <!-- Validation Error & Large-File Hint -->
     <p
       data-pdf-error
       role="alert"
       aria-live="polite"
       class="hidden text-xs font-medium text-red-600 mt-2"
     ></p>
+    <p data-pdf-hint class="hidden text-xs text-gray-500 mt-2"></p>
   </div>
 
   <!-- Question Format Section -->
@@ -182,77 +159,59 @@
     </div>
   </div>
 
-  <!-- Settings Row: Number of questions & Difficulty -->
-  <div class="flex flex-col md:flex-row gap-6">
-    <div class="flex-1">
-      <label class="block text-sm font-semibold text-gray-900 mb-2">Number of questions</label>
-      <div class="relative">
-        <select
-          name="num_questions"
-          class="w-full appearance-none border border-gray-300 rounded-xl p-3 pr-10 text-sm focus:ring-2 focus:ring-gray-900 focus:border-gray-900 outline-none bg-white"
-        >
-          <option value="1">1</option>
-          <option value="2">2</option>
-          <option value="3">3</option>
-          <option value="4">4</option>
-          <option value="5" selected>5</option>
-        </select>
-
-        <!-- Custom Dropdown Arrow -->
-        <div
-          class="pointer-events-none absolute inset-y-0 right-0 flex items-center px-3 text-gray-500"
-        >
-          <svg class="h-4 w-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-            <path
-              stroke-linecap="round"
-              stroke-linejoin="round"
-              stroke-width="2"
-              d="M19 9l-7 7-7-7"
-            ></path>
-          </svg>
-        </div>
+  <!-- Challenge Level -->
+  <div>
+    <label for="challenge-level-select" class="block text-sm font-semibold text-gray-900 mb-2">
+      Challenge level
+    </label>
+    <div class="relative">
+      <select
+        id="challenge-level-select"
+        name="challenge_level"
+        class="w-full appearance-none border border-gray-300 rounded-xl p-3 pr-10 text-sm focus:ring-2 focus:ring-gray-900 focus:border-gray-900 outline-none bg-white"
+      >
+        <option value="easy">Easy: recall a fact</option>
+        <option value="medium" selected>Medium: explain or compare</option>
+        <option value="hard">Hard: connect ideas or apply a rule</option>
+      </select>
+      <div
+        class="pointer-events-none absolute inset-y-0 right-0 flex items-center px-3 text-gray-500"
+      >
+        <svg class="h-4 w-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+          <path
+            stroke-linecap="round"
+            stroke-linejoin="round"
+            stroke-width="2"
+            d="M19 9l-7 7-7-7"
+          ></path>
+        </svg>
       </div>
     </div>
-
-    <div class="flex-1">
-      <label class="block text-sm font-semibold text-gray-900 mb-2">Difficulty</label>
-      <div class="relative">
-        <select
-          name="difficulty"
-          class="w-full appearance-none border border-gray-300 rounded-xl p-3 pr-10 text-sm focus:ring-2 focus:ring-gray-900 focus:border-gray-900 outline-none bg-white"
-        >
-          <option value="easy">Easy</option>
-          <option value="medium" selected>Medium</option>
-          <option value="hard">Hard</option>
-        </select>
-        <!-- Custom Dropdown Arrow -->
-        <div
-          class="pointer-events-none absolute inset-y-0 right-0 flex items-center px-3 text-gray-500"
-        >
-          <svg class="h-4 w-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-            <path
-              stroke-linecap="round"
-              stroke-linejoin="round"
-              stroke-width="2"
-              d="M19 9l-7 7-7-7"
-            ></path>
-          </svg>
-        </div>
-      </div>
-    </div>
+    <p class="text-xs text-gray-500 mt-2">
+      Choose how much reasoning to practice. Questions stay grounded in your material; if it cannot
+      support this level, the AI will use a simpler supported question.
+    </p>
   </div>
 
   <p data-form-error role="alert" class="hidden text-xs font-medium text-red-600"></p>
 
   <!-- Submit Button -->
-  <div class="pt-4 border-t border-gray-100 flex justify-end">
+  <div class="pt-4 border-t border-gray-100 flex flex-col items-end gap-3">
+    <p
+      data-submit-loading-message
+      role="status"
+      aria-live="polite"
+      class="hidden text-xs text-gray-500 text-right"
+    >
+      Generating questions from your material. This may take a few minutes for longer files.
+    </p>
     <button
       data-submit-btn
       type="submit"
       class="bg-gray-900 hover:bg-black text-white font-medium text-sm px-6 py-3 rounded-xl transition-colors shadow-sm flex items-center gap-2"
     >
       Submit
-      <span data-submit-spinner class="htmx-indicator hidden text-white">
+      <span data-submit-spinner class="hidden text-white" aria-hidden="true">
         <svg
           class="animate-spin h-4 w-4 text-white"
           xmlns="http://www.w3.org/2000/svg"

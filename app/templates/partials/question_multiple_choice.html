@@ -1,84 +1,89 @@
 {% for q in questions %}
-<form data-answer-form data-question-index="{{ loop.index0 }}" class="space-y-6">
-  <div>
-    <span class="text-xs font-semibold uppercase tracking-wider text-gray-500"
-      >Multiple choice</span
-    >
-    <h2 class="text-xl font-bold text-gray-900 mt-2">{{ q.question }}</h2>
-    <p class="text-xs text-gray-500 mt-1">Choose one answer.</p>
-  </div>
-
-  <!-- Options List -->
-  <div class="space-y-3">
-    {% for key, label in q.options.items() %}
-      <label
-        data-option-card="{{ key }}"
-        class="border border-gray-200 rounded-xl p-4 flex items-center justify-between gap-3 cursor-pointer hover:border-gray-900 has-[:checked]:border-gray-900 has-[:checked]:bg-gray-50 transition-all"
-      >
-        <div class="flex items-center gap-3 min-w-0">
-          <input
-            type="radio"
-            name="selected_option"
-            value="{{ key }}"
-            required
-            class="text-gray-900 focus:ring-gray-900"
-          />
-          <span class="text-xs font-bold text-gray-500">{{ key }}.</span>
-          <span class="text-sm font-medium text-gray-900">{{ label }}</span>
-        </div>
-
-        <!-- Right / Wrong Badge (toggled by JS) -->
-        <span
-          data-option-badge
-          class="hidden shrink-0 text-xs font-semibold px-2.5 py-0.5 rounded-full"
-        ></span>
-      </label>
-    {% endfor %}
-  </div>
-
-  <!-- Feedback Banner (hidden until submitted) -->
-  <div data-answer-feedback class="hidden rounded-xl border p-4 text-sm space-y-3">
+  <form data-answer-form data-question-index="{{ loop.index0 }}" class="space-y-6">
     <div>
-      <p data-feedback-title class="font-bold"></p>
-      <p data-feedback-body class="text-xs mt-1 leading-relaxed"></p>
+      <div class="flex items-center justify-between">
+        <span class="text-xs font-semibold uppercase tracking-wider text-gray-500"
+          >Multiple choice</span
+        >
+        <span class="text-xs font-medium text-gray-500"
+          >{{ loop.index }} of {{ loop.length }}</span
+        >
+      </div>
+      <h2 class="text-xl font-bold text-gray-900 mt-2">{{ q.question }}</h2>
+      <p class="text-xs text-gray-500 mt-1">Choose one answer.</p>
     </div>
 
-    <!-- Retry / Reveal Actions (shown when incorrect) -->
-    <div data-incorrect-actions class="hidden flex flex-wrap gap-2 pt-1">
+    <!-- Options List -->
+    <div class="space-y-3">
+      {% for key, label in q.options.items() %}
+        <label
+          data-option-card="{{ key }}"
+          class="border border-gray-200 rounded-xl p-4 flex items-center justify-between gap-3 cursor-pointer hover:border-gray-900 has-[:checked]:border-gray-900 has-[:checked]:bg-gray-50 transition-all"
+        >
+          <div class="flex items-center gap-3 min-w-0">
+            <input
+              type="radio"
+              name="selected_option"
+              value="{{ key }}"
+              required
+              class="text-gray-900 focus:ring-gray-900"
+            />
+            <span class="text-xs font-bold text-gray-500">{{ key }}.</span>
+            <span class="text-sm font-medium text-gray-900">{{ label }}</span>
+          </div>
+
+          <!-- Right / Wrong Badge (toggled by JS) -->
+          <span
+            data-option-badge
+            class="hidden shrink-0 text-xs font-semibold px-2.5 py-0.5 rounded-full"
+          ></span>
+        </label>
+      {% endfor %}
+    </div>
+
+    <!-- Feedback Banner (hidden until submitted) -->
+    <div data-answer-feedback class="hidden rounded-xl border p-4 text-sm space-y-3">
+      <div>
+        <p data-feedback-title class="font-bold"></p>
+        <p data-feedback-body class="text-xs mt-1 leading-relaxed"></p>
+      </div>
+
+      <!-- Retry / Reveal Actions (shown when incorrect) -->
+      <div data-incorrect-actions class="hidden flex flex-wrap gap-2 pt-1">
+        <button
+          type="button"
+          data-retry-btn
+          class="bg-white border border-gray-300 hover:bg-gray-50 text-gray-900 font-semibold text-xs px-3.5 py-2 rounded-lg transition-colors"
+        >
+          Try again
+        </button>
+        <button
+          type="button"
+          data-reveal-btn
+          class="bg-white border border-gray-300 hover:bg-gray-50 text-gray-700 font-medium text-xs px-3.5 py-2 rounded-lg transition-colors"
+        >
+          Show answer
+        </button>
+      </div>
+    </div>
+
+    <!-- Footer Action Buttons -->
+    <div class="pt-4 border-t border-gray-100 flex items-center justify-end gap-3">
       <button
         type="button"
-        data-retry-btn
-        class="bg-white border border-gray-300 hover:bg-gray-50 text-gray-900 font-semibold text-xs px-3.5 py-2 rounded-lg transition-colors"
+        data-next-question-btn
+        class="hidden text-sm font-semibold text-gray-700 hover:text-gray-900 px-4 py-2.5 rounded-xl border border-gray-300 hover:bg-gray-50 transition-colors"
       >
-        Try again
+        {% if loop.last %}Finish &amp; see feedback &rarr;{% else %}Next question &rarr;{% endif %}
       </button>
+
       <button
-        type="button"
-        data-reveal-btn
-        class="bg-white border border-gray-300 hover:bg-gray-50 text-gray-700 font-medium text-xs px-3.5 py-2 rounded-lg transition-colors"
+        type="submit"
+        data-submit-answer-btn
+        class="ml-auto bg-gray-900 hover:bg-black text-white font-medium text-sm px-6 py-2.5 rounded-xl transition-colors shadow-sm"
       >
-        Show answer
+        Submit answer
       </button>
     </div>
-  </div>
-
-  <!-- Footer Action Buttons -->
-  <div class="pt-4 border-t border-gray-100 flex items-center justify-between gap-3">
-    <button
-      type="button"
-      data-next-question-btn
-      class="hidden text-sm font-semibold text-gray-700 hover:text-gray-900 px-4 py-2.5 rounded-xl border border-gray-300 hover:bg-gray-50 transition-colors"
-    >
-      Next question &rarr;
-    </button>
-
-    <button
-      type="submit"
-      data-submit-answer-btn
-      class="ml-auto bg-gray-900 hover:bg-black text-white font-medium text-sm px-6 py-2.5 rounded-xl transition-colors shadow-sm"
-    >
-      Submit answer
-    </button>
-  </div>
-</form>
+  </form>
 {% endfor %}
