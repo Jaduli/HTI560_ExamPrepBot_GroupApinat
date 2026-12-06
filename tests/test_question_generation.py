@@ -437,6 +437,7 @@ class GenerateQuestionsPromptTests(unittest.TestCase):
         self.assertEqual(reply, "The statement reverses the order in the study material.")
 
     def test_short_essay_generation_provides_a_rubric(self):
+        captured_prompt = []
         response = json.dumps(
             [
                 {
@@ -450,6 +451,7 @@ class GenerateQuestionsPromptTests(unittest.TestCase):
         )
 
         async def run_inference(system_prompt, messages, max_tokens):
+            captured_prompt.append(system_prompt)
             return response, None
 
         with patch.object(ai_service, "_run_inference", side_effect=run_inference):
@@ -463,6 +465,7 @@ class GenerateQuestionsPromptTests(unittest.TestCase):
         self.assertIsNone(error)
         self.assertEqual(questions[0]["type"], "short_essay")
         self.assertEqual(len(questions[0]["key_points"]), 2)
+        self.assertIn("make the expected depth clear", captured_prompt[0])
 
     def test_mixed_generation_uses_discriminated_schemas_and_validates_each_format(self):
         response = json.dumps(
@@ -518,6 +521,7 @@ class GenerateQuestionsPromptTests(unittest.TestCase):
         )
         self.assertIn("Do not force a format", captured_prompt[0])
         self.assertIn("type", captured_prompt[0])
+        self.assertIn("make the expected depth clear", captured_prompt[0])
         self.assertIn("format best suited to each question.", captured_messages[-1]["content"])
         self.assertIn("Connect supported ideas", captured_messages[-1]["content"])
 

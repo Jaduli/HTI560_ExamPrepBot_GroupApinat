@@ -121,6 +121,10 @@ Use only facts and principles explicitly present in the material. Do not add uns
 require outside knowledge. Write one clear, focused, open-ended question that can be answered in a
 short paragraph and suits the requested challenge level.
 
+For medium and hard questions, make the expected depth clear in the question itself: specify what
+ideas the student should explain, compare, connect, or apply, and indicate the relevant scope when
+useful. Avoid vague requests such as "describe" when they do not show what a complete answer needs.
+
 For each question, provide:
 - A concise expected answer that is fully supported by the study material.
 - Two to four specific key points that a strong answer should cover. These are an evaluation
@@ -172,6 +176,10 @@ Use only facts and principles explicitly present in the material. Do not use pri
 gaps with assumptions, or add unsupported facts. Preserve technical terms and relationships. Every
 question and answer must be answerable from the study material. Avoid trick wording, vague claims,
 and repeated questions.
+
+For each short-essay question, make the expected depth clear in the question itself, especially for
+medium and hard challenge levels: specify what ideas to explain, compare, connect, or apply, and
+indicate the relevant scope when useful.
 
 Generate 1 to 5 distinct questions appropriate to the requested challenge level. If only some
 formats or ideas are supported, use only those. Return fewer questions rather than inventing content.
