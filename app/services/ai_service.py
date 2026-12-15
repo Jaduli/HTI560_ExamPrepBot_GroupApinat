@@ -46,8 +46,8 @@ CHALLENGE_LEVEL_GUIDANCE = {
     ),
     "hard": (
         "Connect multiple supported ideas or apply a principle explicitly taught in the material "
-        "to a new scenario, requiring multiple reasoning steps. Use plausible distractors based "
-        "on likely confusions in the material."
+        "to a new scenario, requiring multiple reasoning steps. Use plausible distractors that "
+        "are still clearly wrong according to the material."
     ),
 }
 TRUE_FALSE_CHALLENGE_LEVEL_GUIDANCE = {

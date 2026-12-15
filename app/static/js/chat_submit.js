@@ -331,13 +331,43 @@ function appendChatBubble(role, text) {
   container.scrollTop = container.scrollHeight;
 }
 
+// Subtitle and input placeholder for the assistant panel in each phase.
+const CHAT_PHASES = {
+  setup: {
+    subtitle: 'Get help with setting up your session.',
+    placeholder: 'For example, which question format should I choose?',
+  },
+  question: {
+    subtitle: 'Get help with the current question.',
+    placeholder: 'For example, can you give me a hint?',
+  },
+  summary: {
+    subtitle: 'Get help with reviewing your results.',
+    placeholder: 'For example, which topics should I review?',
+  },
+};
+
 function resetChatForQuestion(
   message = 'Ask me for a hint or an explanation about this question.',
+  phase = CHAT_PHASES.question,
 ) {
+  const chatInput = document.getElementById('chat-input');
+  if (chatInput) chatInput.placeholder = phase.placeholder;
+
   const container = document.getElementById('chat-container');
   if (!container) return;
 
-  container.replaceChildren();
+  // The subtitle is the first item in the chat log, so rebuild it after
+  // clearing the log (same markup as setup_assistant_chat.html).
+  const subtitleRow = document.createElement('div');
+  subtitleRow.className = 'flex justify-center mb-2';
+  const subtitle = document.createElement('p');
+  subtitle.dataset.chatSubtitle = '';
+  subtitle.className = 'text-xs text-gray-500 font-medium';
+  subtitle.textContent = phase.subtitle;
+  subtitleRow.appendChild(subtitle);
+
+  container.replaceChildren(subtitleRow);
   appendChatBubble('assistant', message);
 }
 
@@ -346,7 +376,6 @@ function renderGeneratedQuestion(htmlString) {
   if (!target || !htmlString) return;
 
   target.innerHTML = htmlString;
-  resetChatForQuestion();
 
   showQuestion(0);
   target.querySelectorAll('[data-answer-form]').forEach(initQuestionForm);
@@ -361,6 +390,11 @@ function showQuestion(index) {
   });
   studySessionState.currentQuestionIndex = index;
   studySessionState.currentQuestion = studySessionState.questions[index] || null;
+
+  // Each question gets a fresh chat: earlier messages (and the history sent
+  // to the tutor) belong to a different question.
+  studySessionState.messageHistory = [];
+  resetChatForQuestion();
 }
 
 function returnToBeginning() {
@@ -390,7 +424,10 @@ function returnToBeginning() {
     bindAllPdfDropzones(target);
   }
 
-  resetChatForQuestion('Upload new study material whenever you are ready to practice.');
+  resetChatForQuestion(
+    'Upload new study material whenever you are ready to practice.',
+    CHAT_PHASES.setup,
+  );
 }
 
 function renderQuizSummary() {
@@ -533,6 +570,7 @@ function renderQuizSummary() {
     wrongCount > 0
       ? 'Ask me to explain which questions or themes would be most useful to review.'
       : 'Nice job on that set! Ask me if you need help on setting up a new session.',
+    CHAT_PHASES.summary,
   );
 
   const returnBtn = target.querySelector('[data-return-start-btn]');

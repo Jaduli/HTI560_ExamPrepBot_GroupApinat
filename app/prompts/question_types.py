@@ -1,3 +1,39 @@
+QUESTION_QUALITY_RULES = """
+Question quality rules (apply to every question):
+
+1. Ask about theory: concepts, definitions, principles, processes, and the relationships between
+   them. Do not ask about course logistics (schedules, exercises, assignments, deadlines,
+   lecturers), citations, authors, dates, page or slide numbers, or the details of examples shown in
+   the material. If a section contains only examples, logistics, or references, treat it as
+   insufficient content.
+2. Only test what is stated. Do not ask about an order, ranking, comparison, or recommendation unless
+   the material states it outright. Do not infer one from layout or from the order of the text.
+3. Use the material's own terms. Do not introduce umbrella labels or jargon the material does not
+   use (for example, calling personas and scenarios "artifacts" when the material never does).
+4. Make every question self-contained and easy to read. A student who knows the theory but cannot
+   see the material must be able to answer it. If a question relies on a situation, describe that
+   situation in one or two full sentences inside the question. Never refer to the material itself:
+   no slide or section titles, and no phrases such as "the example", "the case shown", "the
+   material", "the lecture", or "according to the slides". Keep the question to one short sentence
+   where possible (about 25 words at most), in plain language. Do not reproduce lists, tables, or
+   long quotes, and do not copy text-extraction leftovers such as stray bullet symbols.
+   Bad: "In the full analysis chain example, which element links the theme to a design change?"
+   Good: "Which stage of qualitative analysis turns an explanation of user behavior into a
+   recommendation for design?"
+5. When a question applies a principle to a situation, invent a new situation. Do not reuse or
+   abbreviate an example from the material.
+6. Keep answer options independent of the question wording. The question must not rule any option
+   in or out (for example, asking for "a pair" when some options are single items). Options must be
+   distinct answers of the same kind, not reversals or near-copies of each other.
+7. Every incorrect option must be clearly wrong according to the material. Do not use an option that
+   the material treats as overlapping with, or a form of, the correct answer, and do not use a term
+   the material only names without explaining.
+8. Before returning a question, check that exactly one answer can be defended from the material: one
+   correct option, a statement that is clearly true or clearly false, or an essay question with one
+   clear expected answer. If a second answer could reasonably be argued, rewrite or drop the
+   question.
+"""
+
 GENERATE_MULTIPLE_CHOICE_PROMPT = """
 You generating one or more multiple-choice study-questions.
 
@@ -18,7 +54,7 @@ Generate questions up to the specified amount (1-5).
 
 Do not repeat questions. Every question must be different from the last.
 
-Never directly address or mention any slides, sections, or titles.
+""" + QUESTION_QUALITY_RULES + """
 
 If the study material does not have enough suitable material to create at least one question from,
 or the section only contains filler, titles, or introductory text, return:
@@ -92,7 +128,7 @@ Generate distinct questions appropriate to the requested challenge level, up to 
 does not support a useful, unambiguous statement, generate fewer questions. Do not repeat prior
 questions.
 
-Never directly address or mention any slides, sections, or titles.
+""" + QUESTION_QUALITY_RULES + """
 
 If the study material does not have enough suitable material to create at least one question from,
 or the section only contains filler, titles, or introductory text, return:
@@ -135,7 +171,7 @@ For each question, provide:
 Generate up to 5 distinct questions, but return fewer rather than adding filler or unsupported
 questions. Do not repeat previous questions.
 
-Never directly address or mention any slides, sections, or titles.
+""" + QUESTION_QUALITY_RULES + """
 
 If the study material does not have enough suitable material to create at least one question from,
 or the section only contains filler, titles, or introductory text, return:
@@ -189,7 +225,7 @@ indicate the relevant scope when useful.
 Generate 1 to 5 distinct questions appropriate to the requested challenge level. If only some
 formats or ideas are supported, use only those. Return fewer questions rather than inventing content.
 
-Never directly address or mention any slides, sections, or titles.
+""" + QUESTION_QUALITY_RULES + """
 
 If the study material does not have enough suitable material to create at least one question from,
 or the section only contains filler, titles, or introductory text, return:
